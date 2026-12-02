@@ -243,6 +243,7 @@
     <button class="tab" role="tab" data-tab="calls">Calls to make <span class="count" id="cCalls" hidden></span></button>
     <button class="tab" role="tab" data-tab="waitlist">Waitlist</button>
     <button class="tab" role="tab" data-tab="stock">Stock</button>
+    <button class="tab" role="tab" data-tab="petty">Petty cash <span class="count" id="cPetty" hidden></span></button>
     <button class="tab" role="tab" data-tab="move">Bookings to move <span class="count" id="cMove" hidden></span></button>
     <button class="tab" role="tab" data-tab="doctors">Doctors</button>
     <button class="tab" role="tab" data-tab="staff" id="staffTab" hidden>Staff</button>
@@ -400,6 +401,7 @@
       if (tab === "waitlist" && !quiet) { data.waitlist = await api("desk_waitlist"); drawWaitlist(); }
       if (tab === "calls") { data.calls = await api("desk_call_list", { show: callsShow }); drawCalls(); }
       if (tab === "appts") { data.appts = await api("desk_appointments", { day: apptDay }); drawAppts(); }
+      if (tab === "petty" && !quiet) { data.petty = await api("desk_petty", { month: pettyMonth }); drawPetty(); }
       if (tab === "stock" && !quiet) { data.stock = await api("desk_stock"); drawStock(); }
       if (tab === "reports" && !quiet) await loadReports();
       if (tab === "treatments" && !quiet) { data.trAdmin = await api("desk_treatments_admin"); drawTreatments(); }
@@ -1107,6 +1109,152 @@
     });
   }
 
+  // ---------- Petty cash (a cash box with a fixed float) ----------
+  let pettyMonth = "";
+  const PC_KIND = { spend: "Spent", top_up: "Money added", reversal: "Correction", count: "Cash counted" };
+  // Bill photos: shrink on the tablet to a small JPEG before sending.
+  function billPhoto(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        let q = 0.72, out = c.toDataURL("image/jpeg", q);
+        while (out.length > 900000 && q > 0.3) { q -= 0.1; out = c.toDataURL("image/jpeg", q); }
+        out.length > 900000 ? reject(new Error("That photo is too large. Try again a little further from the bill.")) : resolve(out);
+      };
+      img.onerror = () => reject(new Error("That file isn't a photo."));
+      img.src = url;
+    });
+  }
+  const monthAdd = (m, n) => { const d = new Date(m + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
+  async function loadPetty(m) { pettyMonth = m; data.petty = await api("desk_petty", { month: m }); drawPetty(); }
+  function drawPetty() {
+    const P = data.petty, low = Number(P.balance) < Number(P.float) * 0.2;
+    if ($("cPetty")) { $("cPetty").textContent = P.pending; $("cPetty").hidden = !(P.is_admin && P.pending); }
+    const thisMonth = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 8) + "01";
+    const row = (x) => {
+      const out = Number(x.amount) < 0, amt = x.kind === "count" ? `${rupees(x.counted)}` : `${out ? "−" : "+"} ${rupees(Math.abs(Number(x.amount)))}`;
+      const tags = [];
+      if (x.status === "pending") tags.push(`<span class="tag warn">Waiting for admin OK</span>`);
+      if (x.status === "queried") tags.push(`<span class="tag bad">Queried</span>`);
+      if (x.reversed) tags.push(`<span class="tag">Reversed</span>`);
+      if (x.kind === "spend") tags.push(x.has_bill ? `<button class="linkbtn" data-pcbill="${esc(x.id)}">View bill</button>` : `<span class="tag warn">No bill</span>`);
+      const diff = x.kind === "count" ? Number(x.counted) - Number(x.expected) : 0;
+      const what = x.kind === "count"
+        ? `Should have been ${rupees(x.expected)}${diff ? ` · <strong style="color:var(--alert)">${diff < 0 ? "short" : "over"} by ${rupees(Math.abs(diff))}</strong>` : " · matches"}`
+        : `${x.category ? `<strong>${esc(x.category)}</strong> · ` : ""}${esc(x.description || "")}${x.paid_to ? `<div class="sub">Paid to ${esc(x.paid_to)}</div>` : ""}`;
+      const acts = [];
+      if (x.kind === "spend" && !x.has_bill && !x.reversed) acts.push(`<button class="btn quiet small" data-pcaddbill="${esc(x.id)}">Add bill photo</button>`);
+      if (P.is_admin && x.kind === "spend" && x.status !== "ok" && !x.reversed) acts.push(`<button class="btn small" data-pcok="${esc(x.id)}">OK</button>`, `<button class="btn quiet small" data-pcq="${esc(x.id)}">Query</button>`);
+      if (["spend", "top_up"].includes(x.kind) && !x.reversed && (x.kind === "spend" || P.is_admin)) acts.push(`<button class="linkbtn" data-pcrev="${esc(x.id)}">Correct a mistake</button>`);
+      return `<tr${x.reversed ? ' style="opacity:.55"' : ""}><td style="white-space:nowrap">${esc(x.when)}<div class="sub">${esc(PC_KIND[x.kind] || x.kind)}</div></td>
+        <td>${what}${x.review_note ? `<div class="sub">Admin: ${esc(x.review_note)}</div>` : ""}<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">${tags.join("")}</div></td>
+        <td>${esc(x.by)}</td>
+        <td style="text-align:right;white-space:nowrap;font-weight:600;color:${x.kind === "count" ? "var(--ink)" : out ? "var(--alert)" : "var(--ok)"}">${amt}</td>
+        <td style="white-space:nowrap">${acts.join(" ")}</td></tr>`; };
+    $("main").innerHTML = `<div class="page-head"><h2>Petty cash</h2><p>The clinic's cash box for small costs like tea, stationery and couriers. Record every spend when you make it, with a photo of the bill.</p></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px">
+        <div class="card"><div class="sub" style="margin:0">Cash that should be in the box</div><strong style="font-size:30px;${low ? "color:var(--alert)" : ""}">${rupees(P.balance)}</strong>
+          <div class="sub">Box holds ${rupees(P.float)} when full${low ? " · running low, ask the admin to add money" : ""}</div></div>
+        <div class="card"><div class="sub" style="margin:0">Last count</div>${P.last_count ? `<strong style="font-size:20px">${rupees(P.last_count.counted)}</strong>
+          <div class="sub">${esc(P.last_count.when)} by ${esc(P.last_count.by)}${Number(P.last_count.counted) !== Number(P.last_count.expected) ? ` · should have been ${rupees(P.last_count.expected)}` : " · matched"}</div>` : `<div class="sub">Not counted yet. Count the cash at the end of each day.</div>`}</div>
+        <div class="card"><div class="sub" style="margin:0">${esc(P.month_label)}</div><strong style="font-size:20px">${rupees(P.spent)} spent</strong>
+          <div class="sub">${rupees(P.added)} added${P.no_bill ? ` · ${P.no_bill} without a bill photo` : ""}</div></div></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">
+        <button class="btn" id="pcSpend">Record a spend</button>
+        <button class="btn quiet" id="pcCount">Count the cash</button>
+        ${P.is_admin ? `<button class="btn quiet" id="pcAdd">Add money to the box</button><button class="btn quiet" id="pcSet">Box settings</button>` : ""}
+        <span style="margin-left:auto;display:flex;gap:6px;align-items:center">
+          <button class="btn quiet small" id="pcPrev">&lsaquo;</button><strong>${esc(P.month_label)}</strong>
+          <button class="btn quiet small" id="pcNext" ${P.month >= thisMonth ? "disabled" : ""}>&rsaquo;</button>
+          <button class="btn quiet small" id="pcCsv" ${P.entries.length ? "" : "disabled"}>Download for Excel</button></span></div>
+      ${P.is_admin && P.pending ? `<div class="card" style="border-left:6px solid var(--amber);margin-bottom:14px"><strong>${P.pending} spend${P.pending > 1 ? "s" : ""} over ${rupees(P.approval_over)} waiting for your OK</strong><div class="sub">Look for "Waiting for admin OK" below.</div></div>` : ""}
+      ${P.by_category.length ? `<div class="card" style="margin-bottom:14px"><strong>Spent by category, ${esc(P.month_label)}</strong>
+        <div style="display:grid;gap:6px;margin-top:8px">${P.by_category.map((c) => `<div style="display:grid;grid-template-columns:160px 1fr 90px;gap:10px;align-items:center">
+          <span>${esc(c.category)}</span><span style="background:var(--line);border-radius:6px;height:10px;overflow:hidden"><span style="display:block;height:100%;background:var(--malachite);width:${Math.max(3, Math.round(100 * c.total / Math.max(...P.by_category.map((z) => z.total))))}%"></span></span>
+          <strong style="text-align:right">${rupees(c.total)}</strong></div>`).join("")}</div></div>` : ""}
+      ${P.entries.length ? `<table><thead><tr><th>When</th><th>What</th><th>By</th><th style="text-align:right">Amount</th><th></th></tr></thead><tbody>${P.entries.map(row).join("")}</tbody></table>`
+        : `<div class="empty">Nothing recorded in ${esc(P.month_label)}.${P.is_admin && Number(P.balance) === 0 ? " Start by adding the cash that is in the box now with “Add money to the box”." : ""}</div>`}`;
+
+    $("pcPrev").onclick = () => loadPetty(monthAdd(P.month, -1)).catch((e) => toast(e.message));
+    $("pcNext").onclick = () => loadPetty(monthAdd(P.month, 1)).catch((e) => toast(e.message));
+    $("pcCsv").onclick = () => {
+      const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const lines = [["Date and time", "Type", "Category", "What", "Paid to", "Recorded by", "Amount (Rs)", "Status", "Bill photo"].map(q).join(",")]
+        .concat(P.entries.filter((x) => x.kind !== "count").map((x) => [x.when, PC_KIND[x.kind], x.category, x.description, x.paid_to, x.by, Number(x.amount).toFixed(2),
+          x.reversed ? "Reversed" : x.status === "pending" ? "Waiting for admin OK" : x.status === "queried" ? "Queried" : "OK", x.kind === "spend" ? (x.has_bill ? "Yes" : "No") : ""].map(q).join(",")));
+      const url = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }));
+      const a = document.createElement("a"); a.href = url; a.download = `petty-cash-${P.month.slice(0, 7)}.csv`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    };
+    let bill = null;
+    const pickBill = (cb) => { const i = $("pcFile"); i.onchange = async () => { if (!i.files[0]) return;
+      try { bill = await billPhoto(i.files[0]); $("pcPrev2").innerHTML = `<img src="${bill}" alt="Bill photo" style="max-height:140px;border-radius:8px">`; cb && cb(); } catch (e) { showErr(e.message); } }; };
+    $("pcSpend").onclick = () => { bill = null;
+      openSheet(`<h3>Record a spend</h3>
+        <div class="two"><label>Amount (Rs)<input id="pcAmt" inputmode="decimal" placeholder="e.g. 240"></label>
+          <label>For<select id="pcCat"><option value="">Choose…</option>${P.categories.map((c) => `<option>${esc(c)}</option>`).join("")}</select></label></div>
+        <label>What was bought<input id="pcDesc" maxlength="300" placeholder="e.g. Tea and biscuits for the waiting room"></label>
+        <label>Paid to (optional)<input id="pcTo" maxlength="120" placeholder="e.g. Sharma General Store"></label>
+        <label>Photo of the bill<input type="file" id="pcFile" accept="image/*" capture="environment"></label><div id="pcPrev2"></div>
+        <p class="sub">Spends over ${rupees(P.approval_over)} wait for the admin's OK. Box now: ${rupees(P.balance)}.</p>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`, () => {
+          const amt = Number($("pcAmt").value.replace(/[^\d.]/g, ""));
+          if (!amt) return showErr("Enter the amount.");
+          if (!$("pcCat").value) return showErr("Choose what it was for.");
+          if ($("pcDesc").value.trim().length < 3) return showErr("Write what was bought.");
+          submit("desk_petty_add", { kind: "spend", amount: amt, category: $("pcCat").value, description: $("pcDesc").value, paid_to: $("pcTo").value, receipt: bill },
+            (r) => r.status === "pending" ? "Saved. It's waiting for the admin's OK." : bill ? "Saved." : "Saved. Add the bill photo when you have it.");
+        });
+      pickBill(); };
+    $("pcCount").onclick = () => openSheet(`<h3>Count the cash</h3><p>Count the notes and coins in the box and enter the total. Don't look at the expected amount first.</p>
+        <label>Cash in the box (Rs)<input id="pcCnt" inputmode="decimal"></label><label>Note (optional)<input id="pcNote" maxlength="300"></label>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save count</button></div>`, () => {
+          const v = $("pcCnt").value.replace(/[^\d.]/g, ""); if (v === "") return showErr("Enter the cash you counted.");
+          submit("desk_petty_count", { counted: Number(v), note: $("pcNote").value }, (r) => r.difference === 0 ? "Matches. Thank you." :
+            `${r.difference < 0 ? "Short" : "Over"} by ${rupees(Math.abs(r.difference))}.${r.alert ? " The admin has been alerted." : ""}`);
+        });
+    if ($("pcAdd")) $("pcAdd").onclick = () => openSheet(`<h3>Add money to the box</h3>
+        <label>Amount (Rs)<input id="pcTop" inputmode="decimal" value="${Math.max(0, Number(P.float) - Number(P.balance)) || ""}"></label>
+        <p class="sub">To fill the box back to ${rupees(P.float)}, add ${rupees(Math.max(0, Number(P.float) - Number(P.balance)))}.</p>
+        <label>Note (optional)<input id="pcTopN" maxlength="200" placeholder="e.g. From the bank, 3 Dec"></label>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Add</button></div>`, () => {
+          const amt = Number($("pcTop").value.replace(/[^\d.]/g, "")); if (!amt) return showErr("Enter the amount.");
+          submit("desk_petty_add", { kind: "top_up", amount: amt, description: $("pcTopN").value }, "Added to the box.");
+        });
+    if ($("pcSet")) $("pcSet").onclick = () => openSheet(`<h3>Box settings</h3>
+        <label>The box holds (Rs) when full<input id="pcF" inputmode="numeric" value="${Number(P.float)}"></label>
+        <label>Spends over this need your OK (Rs)<input id="pcL" inputmode="numeric" value="${Number(P.approval_over)}"></label>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`, () =>
+          submit("desk_petty_settings", { float: Number($("pcF").value), approval_over: Number($("pcL").value) }, "Saved."));
+    document.querySelectorAll("[data-pcbill]").forEach((b) => b.onclick = async () => {
+      try { const r = await api("desk_petty_receipt", { id: b.dataset.pcbill });
+        openSheet(`<h3>Bill photo</h3><img src="${r.image}" alt="Bill photo" style="width:100%;border-radius:10px"><div class="acts"><button class="btn" data-close>Close</button></div>`, null);
+      } catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); } });
+    document.querySelectorAll("[data-pcaddbill]").forEach((b) => b.onclick = () => { bill = null;
+      openSheet(`<h3>Add the bill photo</h3><label>Photo of the bill<input type="file" id="pcFile" accept="image/*" capture="environment"></label><div id="pcPrev2"></div>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`, () => {
+          if (!bill) return showErr("Take a photo of the bill.");
+          submit("desk_petty_bill", { id: b.dataset.pcaddbill, receipt: bill }, "Bill photo saved.");
+        });
+      pickBill(); });
+    document.querySelectorAll("[data-pcok]").forEach((b) => b.onclick = async () => {
+      try { await api("desk_petty_review", { id: b.dataset.pcok, action: "approve" }); toast("OK given."); await loadPetty(P.month); }
+      catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); } });
+    document.querySelectorAll("[data-pcq]").forEach((b) => b.onclick = () => openSheet(`<h3>Query this spend</h3>
+        <label>What needs checking?<input id="pcQn" maxlength="300" placeholder="e.g. Please share the bill"></label>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Send query</button></div>`, () =>
+          submit("desk_petty_review", { id: b.dataset.pcq, action: "query", note: $("pcQn").value }, "Query saved. The desk will see it on the entry.")));
+    document.querySelectorAll("[data-pcrev]").forEach((b) => b.onclick = () => openSheet(`<h3>Correct a mistake</h3>
+        <p>This adds a correction that cancels the entry out. Nothing is deleted, so the history stays complete.</p>
+        <label>What was wrong?<input id="pcRv" maxlength="300" placeholder="e.g. Entered twice"></label>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Correct it</button></div>`, () =>
+          submit("desk_petty_reverse", { id: b.dataset.pcrev, reason: $("pcRv").value }, "Corrected.")));
+  }
+
   // ---------- Stock ----------
   const KIND = { purchase: "Arrived", use: "Used", adjust: "Count corrected", expired: "Expired / thrown away", return: "Returned" };
   const qn = (n) => Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
@@ -1383,6 +1531,7 @@
       if (tab === "waitlist") { data.waitlist = await api("desk_waitlist"); drawWaitlist(); }
       if (tab === "calls") { data.calls = await api("desk_call_list", { show: callsShow }); drawCalls(); }
       if (tab === "appts") { data.appts = await api("desk_appointments", { day: apptDay }); drawAppts(); }
+      if (tab === "petty") { data.petty = await api("desk_petty", { month: pettyMonth }); drawPetty(); }
       if (tab === "stock") { data.stock = await api("desk_stock"); drawStock(); }
       if (tab === "quotes" && !qEdit) { data.quotes = await api("desk_quotes"); drawQuotes(); } }
     catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); if (go) go.disabled = false; }

@@ -12,3 +12,5 @@ Website and clinic screens for merchlyventures.co.in. Every push to `main` is pu
 | `/forms` | Patient forms (opened from WhatsApp links) |
 
 Updates are published automatically when changes are pushed to `main`.
+
+Screens: `/kiosk`, `/tv`, `/doctor` and `/desk` each need a one-time setup link from the clinic admin on every new device.

@@ -234,6 +234,33 @@
 
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 12px; z-index: 60; max-width: 90vw; }
   .loading { color: var(--muted); padding: 30px; text-align: center; }
+  /* Appointments calendar: one column per doctor, a block per booking */
+  .cal { display: grid; gap: 0; border: 1px solid var(--line); border-radius: 12px; background: #fff; overflow: auto; max-height: 72vh; position: relative; }
+  .cal .colh { position: sticky; top: 0; z-index: 3; background: #fff; border-bottom: 1px solid var(--line); padding: 8px 10px; font-weight: 700; font-size: 15px; min-width: 180px; }
+  .cal .colh .sub { font-weight: 400; }
+  .cal .timeh { position: sticky; top: 0; left: 0; z-index: 4; background: #fff; border-bottom: 1px solid var(--line); }
+  .cal .times { position: sticky; left: 0; z-index: 2; background: #fff; border-right: 1px solid var(--line); }
+  .cal .times span { position: absolute; right: 6px; font-size: 12px; color: var(--muted); transform: translateY(-50%); }
+  .cal .times span:first-child { transform: none; }
+  .cal .col { position: relative; border-right: 1px solid var(--line); min-width: 180px; cursor: copy; }
+  .cal .col .off { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(135deg, #F1F4F3 0 6px, #F8FAF9 6px 12px); pointer-events: none; }
+  .cal .col .hr { position: absolute; left: 0; right: 0; border-top: 1px solid #EEF2F1; pointer-events: none; }
+  .cal .blk { position: absolute; left: 4px; right: 4px; border-radius: 8px; padding: 3px 8px; font-size: 13px; line-height: 1.25; overflow: hidden; cursor: pointer; border: 1px solid; text-align: left; font-family: inherit; }
+  .cal .blk strong { display: block; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cal .blk.confirmed { background: var(--ok-bg); border-color: #9CCBB1; color: var(--ink); }
+  .cal .blk.tentative { background: var(--amber-bg); border-color: #E6C48A; border-style: dashed; color: var(--ink); }
+  .cal .blk.checked_in, .cal .blk.in_consultation { background: #E3ECFA; border-color: #A9C0E8; color: var(--ink); }
+  .cal .blk.completed { background: #F1F3F2; border-color: var(--line); color: var(--muted); }
+  .cal .blk.no_show { background: var(--alert-bg); border-color: #E7B0A6; color: var(--ink); }
+  .cal .blk.cancelled { background: #fff; border-color: var(--line); color: var(--muted); text-decoration: line-through; opacity: .6; }
+  .cal .now { position: absolute; left: 0; right: 0; border-top: 2px solid var(--alert); z-index: 1; pointer-events: none; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; border: 1px solid; }
+  .slots { display: flex; flex-wrap: wrap; gap: 6px; max-height: 210px; overflow-y: auto; padding: 2px; }
+  .pick-list { border: 1px solid var(--line); border-radius: 10px; max-height: 200px; overflow-y: auto; }
+  .pick-list button { display: block; width: 100%; text-align: left; background: #fff; border: 0; border-bottom: 1px solid var(--line); padding: 8px 12px; font: inherit; cursor: pointer; }
+  .pick-list button:last-child { border-bottom: 0; }
+  .pick-list button:hover, .pick-list button:focus { background: var(--porcelain); }
 </style>
 </head>
 <body>
@@ -1122,23 +1149,36 @@
         <td>${esc(x.service || "")}${x.note ? `<div class="sub">${esc(x.note)}</div>` : ""}</td>
         <td><span class="tag ${st[1]}">${esc(st[0])}</span>${x.arrival && A_ARRIVAL[x.arrival] ? ` <span class="tag warn">${esc(A_ARRIVAL[x.arrival])}</span>` : ""}${x.to_move ? ` <span class="tag warn">Needs a new time</span>` : ""}
           <div class="sub">${esc(aSource(x))} · ${esc(x.booked_on)}</div>${x.status === "cancelled" && x.cancel_reason ? `<div class="sub">${esc(x.cancel_reason)}</div>` : ""}</td>
-        <td style="white-space:nowrap">${x.future && ["tentative", "confirmed"].includes(x.status) ? `<button class="btn quiet small" data-acancel="${esc(x.id)}">Cancel</button>` : ""}</td></tr>`; };
-    $("main").innerHTML = `<div class="page-head"><h2>Appointments</h2><p>Every booking for the day, by doctor, including ones Sneha made on calls and ones made on WhatsApp.</p></div>
+        <td style="white-space:nowrap">${x.future && ["tentative", "confirmed"].includes(x.status) ? `${x.status === "tentative" ? `<button class="btn small" data-aconfirm="${esc(x.id)}">Confirm</button> ` : ""}<button class="btn quiet small" data-amove="${esc(x.id)}">Move</button> <button class="btn quiet small" data-acancel="${esc(x.id)}">Cancel</button>` : ""}</td></tr>`; };
+    $("main").innerHTML = `<div class="page-head" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end"><div style="flex:1;min-width:260px"><h2>Appointments</h2><p>Every booking for the day, by doctor, including ones Sneha made on calls and ones made on WhatsApp.</p></div>
+        <button class="btn" id="aBook">Book an appointment</button></div>
       <div class="seg" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px">
         <button class="btn quiet small" data-aday="${isoAdd(day, -1)}" aria-label="Previous day">&lsaquo; Previous</button>
         <button class="btn ${day === A.today ? "" : "quiet"} small" data-aday="${A.today}">Today</button>
         <button class="btn ${day === isoAdd(A.today, 1) ? "" : "quiet"} small" data-aday="${isoAdd(A.today, 1)}">Tomorrow</button>
         <button class="btn quiet small" data-aday="${isoAdd(day, 1)}" aria-label="Next day">Next &rsaquo;</button>
-        <label style="display:flex;gap:6px;align-items:center;margin:0">Go to<input type="date" id="aDate" value="${esc(day)}" style="width:auto"></label></div>
+        <label style="display:flex;gap:6px;align-items:center;margin:0">Go to<input type="date" id="aDate" value="${esc(day)}" style="width:auto"></label>
+        <span style="flex:1"></span><button class="chipb" data-aview="calendar" aria-pressed="${apptView === "calendar"}">Calendar</button><button class="chipb" data-aview="list" aria-pressed="${apptView === "list"}">List</button></div>
       <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:16px">${A.week.map((w) =>
         `<button class="card" data-aday="${esc(w.day)}" style="padding:8px 6px;text-align:center;cursor:pointer;${w.day === day ? "outline:2px solid var(--malachite);" : ""}">
           <div class="sub" style="margin:0">${esc(w.label)}</div><strong style="font-size:20px">${w.count}</strong></button>`).join("")}</div>
       <h3 style="margin:0 0 10px">${esc(A.label)} <span class="sub" style="font-weight:400">· ${total} booking${total === 1 ? "" : "s"}</span></h3>
-      ${A.doctors.map((d) => `<div class="card" style="margin-bottom:14px">
+      ${apptView === "calendar" ? calendarHtml(A) : A.doctors.map((d) => `<div class="card" style="margin-bottom:14px">
           <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:8px"><strong style="font-size:18px">${esc(d.doctor)}</strong>${d.room ? `<span class="sub">${esc(d.room)}</span>` : ""}${d.away ? ` <span class="tag warn">Away this day</span>` : ""}</div>
           ${d.items.length ? `<table><thead><tr><th>Time</th><th>Patient</th><th>Treatment</th><th>Status</th><th></th></tr></thead><tbody>${d.items.map(row).join("")}</tbody></table>`
             : `<p class="sub" style="margin:0">No bookings.</p>`}</div>`).join("")}`;
     document.querySelectorAll("[data-aday]").forEach((b) => b.onclick = () => loadAppts(b.dataset.aday).catch((e) => toast(e.message)));
+    document.querySelectorAll("[data-aview]").forEach((b) => b.onclick = () => { apptView = b.dataset.aview; try { localStorage.setItem("desk_appt_view", apptView); } catch (_) {} drawAppts(); });
+    $("aBook").onclick = () => bookSheet({ day: day >= A.today ? day : A.today });
+    document.querySelectorAll("[data-amove]").forEach((b) => b.onclick = () => moveSheet(A.doctors.flatMap((d) => d.items).find((i) => i.id === b.dataset.amove)));
+    document.querySelectorAll("[data-aconfirm]").forEach((b) => b.onclick = () => confirmSheet(A.doctors.flatMap((d) => d.items).find((i) => i.id === b.dataset.aconfirm)));
+    document.querySelectorAll(".cal .blk").forEach((b) => b.onclick = (e) => { e.stopPropagation(); apptDetail(A.doctors.flatMap((d) => d.items).find((i) => i.id === b.dataset.blk)); });
+    document.querySelectorAll(".cal .col").forEach((c) => c.onclick = (e) => {
+      if (day < A.today) return;
+      const r = c.getBoundingClientRect(), min = CAL.from + Math.floor((e.clientY - r.top) / CAL.px / 15) * 15;
+      bookSheet({ day, doctor_id: c.dataset.doc, time: `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}` });
+    });
+    const nowLine = document.querySelector(".cal .now"); if (nowLine) nowLine.scrollIntoView({ block: "center" });
     $("aDate").onchange = () => { if ($("aDate").value) loadAppts($("aDate").value).catch((e) => toast(e.message)); };
     document.querySelectorAll("[data-acancel]").forEach((b) => b.onclick = () => {
       const x = A.doctors.flatMap((d) => d.items).find((i) => i.id === b.dataset.acancel);
@@ -1151,6 +1191,160 @@
           submit("desk_appointment_cancel", { id: x.id, reason: $("acReason").value }, "Booking cancelled. Remember to tell the patient.");
         });
     });
+  }
+
+  // ---------- Appointments: calendar, book, move, confirm ----------
+  let apptView = "calendar"; try { apptView = localStorage.getItem("desk_appt_view") || "calendar"; } catch (_) {}
+  const CAL = { from: 9 * 60, to: 20 * 60, px: 1.3 };
+  const hm = (t) => { const [h, m] = String(t).split(":").map(Number); return h * 60 + (m || 0); };
+  const minLabel = (m) => { const h = Math.floor(m / 60), mm = m % 60; return `${(h + 11) % 12 + 1}${mm ? ":" + String(mm).padStart(2, "0") : ""} ${h < 12 ? "AM" : "PM"}`; };
+  const istMin = (iso) => hm(new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }));
+  const istTime = (iso) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).toUpperCase();
+  function calendarHtml(A) {
+    // The day runs from the earliest opening to the latest closing of any doctor (or any booking outside those hours).
+    let from = 24 * 60, to = 0;
+    A.doctors.forEach((d) => { (d.hours || []).forEach((w) => { from = Math.min(from, hm(w[0])); to = Math.max(to, hm(w[1])); });
+      d.items.forEach((x) => { from = Math.min(from, x.start_min); to = Math.max(to, x.end_min); }); });
+    if (from >= to) { from = 9 * 60; to = 20 * 60; }
+    CAL.from = Math.floor(from / 60) * 60; CAL.to = Math.ceil(to / 60) * 60;
+    const H = (CAL.to - CAL.from) * CAL.px, y = (m) => (m - CAL.from) * CAL.px;
+    const hours = []; for (let m = CAL.from; m <= CAL.to; m += 60) hours.push(m);
+    const now = new Date(), nowMin = A.day === A.today ? hm(now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })) : -1;
+    const col = (d) => {
+      // Shade the times the doctor doesn't work.
+      const open = (d.away ? [] : (d.hours || [])).map((w) => [hm(w[0]), hm(w[1])]).sort((a, b) => a[0] - b[0]);
+      const off = []; let cur = CAL.from; open.forEach(([a, b]) => { if (a > cur) off.push([cur, a]); cur = Math.max(cur, b); }); if (cur < CAL.to) off.push([cur, CAL.to]);
+      const live = d.items.filter((x) => x.status !== "cancelled"), gone = d.items.filter((x) => x.status === "cancelled");
+      return `<div class="col" data-doc="${esc(d.doctor_id)}" style="height:${H}px" title="Click a free time to book with ${esc(d.doctor)}">
+        ${off.map(([a, b]) => `<div class="off" style="top:${y(a)}px;height:${(b - a) * CAL.px}px"></div>`).join("")}
+        ${hours.map((m) => `<div class="hr" style="top:${y(m)}px"></div>`).join("")}
+        ${nowMin >= CAL.from && nowMin <= CAL.to ? `<div class="now" style="top:${y(nowMin)}px"></div>` : ""}
+        ${[...gone, ...live].map((x) => `<button class="blk ${esc(x.status)}" data-blk="${esc(x.id)}" style="top:${y(x.start_min)}px;height:${Math.max(22, (x.end_min - x.start_min) * CAL.px - 2)}px"
+            aria-label="${esc(`${x.time}, ${x.patient}, ${x.service || ""}, ${(A_STATUS[x.status] || [x.status])[0]}`)}">
+            <strong>${esc(x.patient)}${x.is_test ? " (test)" : ""}</strong>${esc(x.time)} · ${esc(x.service || "")}</button>`).join("")}</div>`;
+    };
+    return `<div class="cal" style="grid-template-columns:64px repeat(${A.doctors.length},minmax(180px,1fr))">
+        <div class="timeh"></div>${A.doctors.map((d) => `<div class="colh">${esc(d.doctor)}${d.room ? ` <span class="sub">${esc(d.room)}</span>` : ""}${d.away ? ` <span class="tag warn">Away</span>` : ""}</div>`).join("")}
+        <div class="times" style="height:${H}px;position:sticky">${hours.map((m) => `<span style="top:${y(m)}px">${minLabel(m)}</span>`).join("")}</div>
+        ${A.doctors.map(col).join("")}</div>
+      <div class="legend"><span><i style="background:var(--ok-bg);border-color:#9CCBB1"></i>Confirmed</span><span><i style="background:var(--amber-bg);border-color:#E6C48A;border-style:dashed"></i>Not confirmed yet</span>
+        <span><i style="background:#E3ECFA;border-color:#A9C0E8"></i>Checked in</span><span><i style="background:#F1F3F2;border-color:var(--line)"></i>Done</span>
+        <span><i style="background:var(--alert-bg);border-color:#E7B0A6"></i>Didn't come</span><span><i style="background:#fff;border-color:var(--line)"></i>Cancelled</span>
+        <span>Click a free time in a doctor's column to book it. Shaded times are outside the doctor's hours.</span></div>`;
+  }
+  function apptDetail(x) {
+    if (!x) return;
+    const st = A_STATUS[x.status] || [x.status, ""], live = x.future && ["tentative", "confirmed"].includes(x.status);
+    openSheet(`<h3>${esc(x.patient)}</h3>
+      <p>${esc(x.service || "")} · ${esc(data.appts.label)}, ${esc(x.time)} to ${esc(x.ends)}<br>${esc(x.phone || "")}${x.code ? ` · ${esc(x.code)}` : ""}</p>
+      <p><span class="tag ${st[1]}">${esc(st[0])}</span>${x.arrival && A_ARRIVAL[x.arrival] ? ` <span class="tag warn">${esc(A_ARRIVAL[x.arrival])}</span>` : ""}${x.to_move ? ` <span class="tag warn">Needs a new time</span>` : ""}</p>
+      <p class="sub">${esc(aSource(x))} · ${esc(x.booked_on)}${x.note ? `<br>Note: ${esc(x.note)}` : ""}${x.status === "cancelled" && x.cancel_reason ? `<br>${esc(x.cancel_reason)}` : ""}</p>
+      <div class="acts" style="display:flex;flex-wrap:wrap;gap:8px">${live ? `${x.status === "tentative" ? `<button class="btn" id="dConfirm">Confirm</button>` : ""}
+        <button class="btn quiet" id="dMove">Move</button><button class="btn quiet" id="dCancel">Cancel booking</button>` : ""}<button class="btn quiet" data-close>Close</button></div>`);
+    if ($("dConfirm")) $("dConfirm").onclick = () => confirmSheet(x);
+    if ($("dMove")) $("dMove").onclick = () => moveSheet(x);
+    if ($("dCancel")) $("dCancel").onclick = () => { closeSheet(); document.querySelector(`[data-acancel="${x.id}"]`) ? document.querySelector(`[data-acancel="${x.id}"]`).click() : cancelSheet(x); };
+  }
+  function cancelSheet(x) {
+    openSheet(`<h3>Cancel this booking?</h3>
+      <p><strong>${esc(x.patient)}</strong>, ${esc(x.service || "")}, ${esc(data.appts.label)} at ${esc(x.time)}.</p>
+      <label>Why is it cancelled?<input id="acReason" maxlength="300" placeholder="e.g. Patient asked on the phone"></label>
+      <p class="sub">Reminders for this booking stop. The patient isn't messaged automatically, so let them know.</p>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Keep it</button><button class="btn" id="fGo">Cancel booking</button></div>`, () => {
+        if ($("acReason").value.trim().length < 3) return showErr("Write why it is cancelled.");
+        submit("desk_appointment_cancel", { id: x.id, reason: $("acReason").value }, "Booking cancelled. Remember to tell the patient.");
+      });
+  }
+  function confirmSheet(x) {
+    openSheet(`<h3>Confirm this booking?</h3><p><strong>${esc(x.patient)}</strong>, ${esc(x.service || "")}, ${esc(data.appts.label)} at ${esc(x.time)}.</p>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cfWa" checked style="width:20px;height:20px"> Send the WhatsApp confirmation</label>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Back</button><button class="btn" id="fGo">Confirm</button></div>`,
+      () => submit("desk_appointment_status", { id: x.id, status: "confirmed", send_whatsapp: $("cfWa").checked }, "Booking confirmed."));
+  }
+  // Slot picker shared by booking and moving: day + doctor -> free times.
+  async function loadSlots(st, el) {
+    el.innerHTML = `<span class="sub">Finding free times…</span>`;
+    if (!st.service_id || !st.day) { el.innerHTML = `<span class="sub">Choose the treatment and day.</span>`; return; }
+    try {
+      const r = await api("desk_book_slots", { service_id: st.service_id, provider_id: st.doctor_id || "", day: st.day });
+      st.slots = r.slots;
+      if (st.want && !st.pick) { const m = r.slots.find((x) => istMin(x.starts_at) === hm(st.want) && (!st.doctor_id || x.provider_id === st.doctor_id)); if (m) st.pick = m; }
+      const many = !st.doctor_id;
+      el.innerHTML = r.slots.length ? r.slots.map((x, i) => `<button type="button" class="chipb" data-slot="${i}" aria-pressed="${!!(st.pick && st.pick.starts_at === x.starts_at && st.pick.provider_id === x.provider_id)}">${esc(istTime(x.starts_at))}${many ? ` · ${esc(x.doctor.replace(/^Dr\.?\s*/, "Dr "))}` : ""}</button>`).join("")
+        : `<span class="sub">No free times that day${st.doctor_id ? " with this doctor" : ""}. Try another day${st.doctor_id ? " or Any doctor" : ""}.</span>`;
+      if (st.want && !st.pick && r.slots.length) el.insertAdjacentHTML("afterbegin", `<p class="sub" style="width:100%;margin:0 0 4px">${esc(minLabel(hm(st.want)))} isn't free for this treatment. Choose another time.</p>`);
+      el.querySelectorAll("[data-slot]").forEach((b) => b.onclick = () => { st.pick = r.slots[Number(b.dataset.slot)]; el.querySelectorAll("[data-slot]").forEach((o) => o.setAttribute("aria-pressed", String(o === b))); });
+    } catch (e) { el.innerHTML = `<span class="sub">${esc(e.message)}</span>`; }
+  }
+  function bookSheet(pre) {
+    const A = data.appts, st = { day: pre.day, doctor_id: pre.doctor_id || "", want: pre.time || "", service_id: "", patient: null, isNew: false, pick: null };
+    openSheet(`<h3>Book an appointment</h3>
+      <label>Patient<input id="bkQ" placeholder="Name, mobile number or patient ID" autocomplete="off"></label>
+      <div id="bkWho" style="margin:6px 0 10px"></div>
+      <div id="bkNew" hidden>
+        <div class="two"><label>Full name<input id="bkName" maxlength="120"></label><label>Mobile<input id="bkPhone" inputmode="tel" placeholder="98200 12345"></label></div>
+        <div class="two"><label>Date of birth (optional)<input type="date" id="bkDob"></label>
+          <label>Language<select id="bkLang"><option value="en">English</option><option value="hi">Hindi</option><option value="mr">Marathi</option></select></label></div>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="bkCons" checked style="width:20px;height:20px"> The patient agrees to WhatsApp messages and calls from the clinic</label>
+      </div>
+      <div class="two"><label>Treatment<select id="bkSvc"><option value="">Choose…</option>${A.services.map((x) => `<option value="${esc(x.service_id)}">${esc(x.name)} (${x.minutes} min)</option>`).join("")}</select></label>
+        <label>Doctor<select id="bkDoc"><option value="">Any doctor</option>${A.doctors.map((d) => `<option value="${esc(d.doctor_id)}" ${d.doctor_id === st.doctor_id ? "selected" : ""}>${esc(d.doctor)}</option>`).join("")}</select></label></div>
+      <label>Day<input type="date" id="bkDay" value="${esc(st.day)}" min="${esc(A.today)}"></label>
+      <p class="sub" style="margin:10px 0 6px">Free times</p><div class="slots" id="bkSlots"><span class="sub">Choose the treatment and day.</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="chipb" data-bst="confirmed" aria-pressed="true">Confirmed</button><button type="button" class="chipb" data-bst="tentative" aria-pressed="false">Pencil in (not confirmed yet)</button></div>
+      <label style="margin-top:10px">Note (optional)<input id="bkNote" maxlength="300" placeholder="e.g. Wants evening slots, first visit"></label>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="bkWa" checked style="width:20px;height:20px"> Send the WhatsApp confirmation (confirmed bookings only)</label>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Book</button></div>`, async () => {
+        if (!st.patient && !st.isNew) return showErr("Choose the patient, or add a new one.");
+        if (!st.pick) return showErr("Choose a free time.");
+        const status = document.querySelector('[data-bst][aria-pressed="true"]').dataset.bst;
+        const args = { service_id: st.service_id, provider_id: st.pick.provider_id, starts_at: st.pick.starts_at, status, notes: $("bkNote").value, send_whatsapp: $("bkWa").checked };
+        if (st.patient) args.patient_id = st.patient.patient_id;
+        else { const c = $("bkCons").checked; args.new_patient = { name: $("bkName").value, phone: $("bkPhone").value, dob: $("bkDob").value, language: $("bkLang").value, whatsapp: c, calls: c }; }
+        await submit("desk_book", args, (r) => `Booked: ${r.patient}, ${r.when}.${r.whatsapp ? " WhatsApp confirmation sent." : ""}`);
+        if (tab === "appts" && st.day !== apptDay) loadAppts(st.day).catch(() => {});
+      });
+    const slots = () => loadSlots(st, $("bkSlots"));
+    let tq = null;
+    const who = () => {
+      if (st.patient) { $("bkWho").innerHTML = `<div class="card" style="padding:8px 12px;display:flex;gap:10px;align-items:center"><span><strong>${esc(st.patient.name)}</strong> <span class="sub">${esc(st.patient.phone)} · ${esc(st.patient.code || "")}${st.patient.last_visit ? ` · last visit ${esc(st.patient.last_visit)}` : ""}</span></span><span style="flex:1"></span><button type="button" class="btn quiet small" id="bkChange">Change</button></div>`;
+        $("bkChange").onclick = () => { st.patient = null; $("bkQ").value = ""; $("bkQ").parentElement.hidden = false; who(); $("bkQ").focus(); }; $("bkQ").parentElement.hidden = true; return; }
+      $("bkQ").parentElement.hidden = st.isNew;
+    };
+    $("bkQ").oninput = () => { clearTimeout(tq); const q = $("bkQ").value.trim(); if (q.length < 2) { $("bkWho").innerHTML = ""; return; }
+      tq = setTimeout(async () => { try { const r = await api("desk_patient_find", { q });
+        $("bkWho").innerHTML = `<div class="pick-list">${r.patients.map((x, i) => `<button type="button" data-pt="${i}"><strong>${esc(x.name)}</strong> <span class="sub">${esc(x.phone)} · ${esc(x.code || "")}${x.is_test ? " · test" : ""}</span></button>`).join("")}
+          <button type="button" id="bkAdd"><strong>+ New patient</strong>${/\d{6,}/.test(q.replace(/\D/g, "")) ? "" : ` <span class="sub">named “${esc(q)}”</span>`}</button></div>`;
+        $("bkWho").querySelectorAll("[data-pt]").forEach((b) => b.onclick = () => { st.patient = r.patients[Number(b.dataset.pt)]; st.isNew = false; $("bkNew").hidden = true;
+          if (!st.doctor_id && st.patient.usual_doctor_id) { st.doctor_id = st.patient.usual_doctor_id; $("bkDoc").value = st.doctor_id; st.pick = null; slots(); } who(); });
+        $("bkAdd").onclick = () => { st.isNew = true; st.patient = null; $("bkNew").hidden = false; const d = q.replace(/\D/g, "");
+          if (d.length >= 6) $("bkPhone").value = q; else $("bkName").value = q; $("bkWho").innerHTML = `<button type="button" class="linkbtn" id="bkFind">Find an existing patient instead</button>`;
+          $("bkFind").onclick = () => { st.isNew = false; $("bkNew").hidden = true; $("bkWho").innerHTML = ""; who(); $("bkQ").focus(); }; who(); $("bkName").focus(); };
+      } catch (e) { $("bkWho").innerHTML = `<span class="sub">${esc(e.message)}</span>`; } }, 250); };
+    $("bkSvc").onchange = () => { st.service_id = $("bkSvc").value; st.pick = null; slots(); };
+    $("bkDoc").onchange = () => { st.doctor_id = $("bkDoc").value; st.pick = null; slots(); };
+    $("bkDay").onchange = () => { st.day = $("bkDay").value; st.want = ""; st.pick = null; slots(); };
+    document.querySelectorAll("[data-bst]").forEach((b) => b.onclick = () => document.querySelectorAll("[data-bst]").forEach((o) => o.setAttribute("aria-pressed", String(o === b))));
+    $("bkQ").focus();
+  }
+  function moveSheet(x) {
+    if (!x) return;
+    const A = data.appts, docId = A.doctors.find((d) => d.items.includes(x))?.doctor_id || "";
+    const st = { day: A.day >= A.today ? A.day : A.today, doctor_id: docId, service_id: x.service_id, pick: null };
+    openSheet(`<h3>Move ${esc(x.patient)}'s booking</h3><p>${esc(x.service || "")}, now ${esc(A.label)} at ${esc(x.time)}.</p>
+      <div class="two"><label>New day<input type="date" id="mvDay" value="${esc(st.day)}" min="${esc(A.today)}"></label>
+        <label>Doctor<select id="mvDoc"><option value="">Any doctor</option>${A.doctors.map((d) => `<option value="${esc(d.doctor_id)}" ${d.doctor_id === docId ? "selected" : ""}>${esc(d.doctor)}</option>`).join("")}</select></label></div>
+      <p class="sub" style="margin:10px 0 6px">Free times</p><div class="slots" id="mvSlots"></div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="mvWa" checked style="width:20px;height:20px"> Send the new time on WhatsApp</label>
+      <p class="sub">The reminders move to the new time.</p>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Back</button><button class="btn" id="fGo">Move booking</button></div>`, () => {
+        if (!st.pick) return showErr("Choose a free time.");
+        submit("desk_appointment_move", { id: x.id, starts_at: st.pick.starts_at, provider_id: st.pick.provider_id, send_whatsapp: $("mvWa").checked }, (r) => `Moved to ${r.when}.`);
+      });
+    const slots = () => loadSlots(st, $("mvSlots"));
+    $("mvDay").onchange = () => { st.day = $("mvDay").value; st.pick = null; slots(); };
+    $("mvDoc").onchange = () => { st.doctor_id = $("mvDoc").value; st.pick = null; slots(); };
+    slots();
   }
 
   // ---------- Petty cash (a cash box with a fixed float) ----------

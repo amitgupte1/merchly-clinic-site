@@ -261,6 +261,7 @@
   .pick-list button { display: block; width: 100%; text-align: left; background: #fff; border: 0; border-bottom: 1px solid var(--line); padding: 8px 12px; font: inherit; cursor: pointer; }
   .pick-list button:last-child { border-bottom: 0; }
   .pick-list button:hover, .pick-list button:focus { background: var(--porcelain); }
+  @media print { header, .noprint, .toast { display: none !important; } main { padding: 0; max-width: none; } .card { break-inside: avoid; } }
 </style>
 </head>
 <body>
@@ -280,6 +281,8 @@
     <button class="tab" role="tab" data-tab="appts">Appointments</button>
     <button class="tab" role="tab" data-tab="alerts">Alerts <span class="count" id="cAlerts" hidden></span></button>
     <button class="tab" role="tab" data-tab="billing">Billing <span class="count" id="cBill" hidden></span></button>
+    <button class="tab" role="tab" data-tab="bills">Bills &amp; refunds</button>
+    <button class="tab" role="tab" data-tab="dayend">Day-end</button>
     <button class="tab" role="tab" data-tab="quotes">Quotes <span class="count" id="cQuote" hidden></span></button>
     <button class="tab" role="tab" data-tab="packages">Packages</button>
     <button class="tab" role="tab" data-tab="calls">Calls to make <span class="count" id="cCalls" hidden></span></button>
@@ -391,7 +394,7 @@
     try {
       const r = await api("desk_login", { staff_id: L.chosen.staff_id, pin: L.pin });
       SESSION = r.session; try { sessionStorage.setItem("clinic_desk_session", SESSION); } catch (_) {}
-      me = r; chime.unlocked = true; unlock();
+      me = r; data.who = null; chime.unlocked = true; unlock();
     } catch (e) { L.pin = ""; if (e.message !== "locked") L.error = e.message; drawLock(); }
     finally { busy = false; }
   }
@@ -412,13 +415,13 @@
 
   function unlock() {
     $("lock").hidden = true; $("head").hidden = false; $("main").hidden = false; lastActive = Date.now();
-    tab = "today"; setTab(); refresh(); clearInterval(poll); poll = setInterval(() => { if ($("sheet").hidden && !busy) refresh(true); }, 10000);
+    tab = isAcct() ? "bills" : "today"; setTab(); refresh(); clearInterval(poll); poll = setInterval(() => { if ($("sheet").hidden && !busy) refresh(true); }, 10000);
   }
 
   // ---------- tabs ----------
   // Sections on the top row; the pages of the chosen section on the row below (only when it has more than one).
   const GROUPS = { today: ["today"], bookings: ["appts", "calls", "move", "waitlist"], alerts: ["alerts"],
-    money: ["billing", "quotes", "packages", "petty"], clinic: ["doctors", "treatments", "stock", "staff"], reports: ["reports", "patients"] };
+    money: ["billing", "bills", "dayend", "quotes", "packages", "petty"], clinic: ["doctors", "treatments", "stock", "staff"], reports: ["reports", "patients"] };
   const lastInGroup = {};
   const groupOf = (t) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(t)) || "today";
   const pageBtn = (t) => document.querySelector(`#subnav .tab[data-tab="${t}"]`);
@@ -451,6 +454,15 @@
     if (!SESSION) return;
     if (!quiet) $("main").innerHTML = `<div class="loading">Loading…</div>`;
     try {
+      if (isAcct()) {
+        // The accountant sees only the billing pages.
+        $("me").textContent = me.name || "";
+        document.querySelectorAll("#subnav .tab").forEach((t) => { t.hidden = !["bills", "dayend"].includes(t.dataset.tab); });
+        if (!["bills", "dayend"].includes(tab)) { tab = "bills"; setTab(); }
+        if (tab === "bills" && !quiet) await loadBills();
+        if (tab === "dayend" && !quiet) await loadDayEnd();
+        return;
+      }
       const t = await api("desk_today"); data.today = t;
       $("me").textContent = t.me.name; $("staffTab").hidden = t.me.role !== "admin"; $("plTab").hidden = t.me.role !== "admin"; $("trTab").hidden = t.me.role !== "admin"; $("rpTab").hidden = t.me.role !== "admin";
       $("cAlerts").hidden = !t.alerts_open; $("cAlerts").textContent = t.alerts_open; $("cAlerts").classList.toggle("hot", t.alerts_emergency > 0);
@@ -475,6 +487,8 @@
       if (tab === "stock" && !quiet) { data.stock = await api("desk_stock"); drawStock(); }
       if (tab === "reports" && !quiet) await loadReports();
       if (tab === "treatments" && !quiet) { data.trAdmin = await api("desk_treatments_admin"); drawTreatments(); }
+      if (tab === "bills" && !quiet) await loadBills();
+      if (tab === "dayend" && !quiet) await loadDayEnd();
     } catch (e) { if (!["locked", "device"].includes(e.message) && !quiet) $("main").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
   }
   const tick = () => { const d = new Date(); $("clock").textContent = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
@@ -844,6 +858,7 @@
   // ---------- Staff PINs (admin) ----------
   function drawStaff() {
     const S = data.staff.staff, me = data.staff.me;
+    // Roles: what each can do is explained under the table.
     const pinSheet = (id, name) => openSheet(`<h3>PIN for ${esc(name)}</h3>
       <p>4 to 6 digits. Tell them in person. If they're signed in somewhere else, they'll be signed out.</p>
       <div class="two"><label>New PIN<input type="password" inputmode="numeric" autocomplete="new-password" id="fPin" maxlength="6"></label>
@@ -854,16 +869,17 @@
         <button class="btn" id="addStaff" style="margin-left:auto">Add a person</button></div>
       <table><thead><tr><th>Name</th><th>Role</th><th>Sign-in</th><th></th></tr></thead><tbody>${S.map((s) => `<tr style="${s.active ? "" : "opacity:.6"}">
         <td><strong>${esc(s.name)}</strong>${s.staff_id === me ? ` <span class="tag">You</span>` : ""}<div class="sub">${esc(s.phone || "No phone")}</div></td>
-        <td>${s.role === "admin" ? "Admin" : "Front desk"}</td>
+        <td>${ROLE_LABEL[s.role] || s.role}</td>
         <td>${!s.active ? `<span class="tag">Turned off</span>` : s.has_pin ? `<span class="tag good">PIN set</span>` : `<span class="tag warn">No PIN, can't sign in</span>`}
           <div class="sub">${s.last_signed_in ? `Last signed in ${esc(s.last_signed_in)}` : "Never signed in"}</div></td>
         <td style="white-space:nowrap">${s.active ? `<button class="btn quiet small" data-pin="${esc(s.staff_id)}" data-name="${esc(s.name)}">${s.has_pin ? "Change PIN" : "Set PIN"}</button>
             <button class="btn quiet small" data-edit="${esc(s.staff_id)}">Edit</button>` : ""}
           ${s.staff_id !== me ? `<button class="linkbtn" data-active="${esc(s.staff_id)}" data-to="${s.active ? "" : "1"}" data-name="${esc(s.name)}">${s.active ? "Turn off" : "Turn back on"}</button>` : ""}</td></tr>`).join("")}</tbody></table>
-      <p style="color:var(--muted);margin-top:12px">Doctors sign in with their own tablet app instead. To add a doctor, ask your system admin: they also need a room, a token letter and a tablet.</p>`;
+      <p style="color:var(--muted);margin-top:12px"><strong>Front desk</strong> and <strong>counsellor</strong> use every page except the admin ones. <strong>Accountant</strong> sees only Bills &amp; refunds and Day-end. <strong>Admin</strong> sees everything.</p>
+      <p style="color:var(--muted);margin-top:4px">Doctors sign in with their own tablet app instead. To add a doctor, ask your system admin: they also need a room, a token letter and a tablet.</p>`;
     $("addStaff").onclick = () => openSheet(`<h3>Add a person</h3><p>They'll appear on the sign-in screen straight away.</p>
       <label>Full name<input type="text" id="fName" maxlength="80" autocomplete="off"></label>
-      <div class="two"><label>Role<select id="fRole"><option value="front_desk">Front desk</option><option value="admin">Admin</option></select></label>
+      <div class="two"><label>Role<select id="fRole">${Object.entries(ROLE_LABEL).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
         <label>Mobile (optional)<input type="tel" id="fPhone" maxlength="16" placeholder="98200 12345"></label></div>
       <p style="margin:0 0 8px;font-size:14px">An admin can also change doctors' hours, add and turn off staff, and set PINs.</p>
       <div class="two"><label>PIN for them<input type="password" inputmode="numeric" autocomplete="new-password" id="fPin" maxlength="6"></label>
@@ -875,7 +891,7 @@
     document.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => { const p = S.find((x) => x.staff_id === b.dataset.edit);
       openSheet(`<h3>Edit ${esc(p.name)}</h3>
         <label>Full name<input type="text" id="fName" maxlength="80" value="${esc(p.name)}"></label>
-        <label>Role<select id="fRole" ${p.staff_id === me ? "disabled" : ""}><option value="front_desk" ${p.role === "front_desk" ? "selected" : ""}>Front desk</option><option value="admin" ${p.role === "admin" ? "selected" : ""}>Admin</option></select></label>
+        <label>Role<select id="fRole" ${p.staff_id === me ? "disabled" : ""}>${Object.entries(ROLE_LABEL).map(([k, l]) => `<option value="${k}" ${p.role === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         ${p.staff_id === me ? `<p style="font-size:14px">You can't change your own role. Ask another admin.</p>` : ""}
         <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`,
         () => submit("desk_staff_update", { staff_id: p.staff_id, name: $("fName").value, role: $("fRole").value }, "Saved.")); });
@@ -1818,6 +1834,148 @@
     plPreview();
   }
 
+
+  // ---------- Bills & refunds, Day-end, accountant export ----------
+  const ROLE_LABEL = { front_desk: "Front desk", counsellor: "Counsellor", accountant: "Accountant", admin: "Admin" };
+  const isAcct = () => !!(me && me.role === "accountant");
+  const rs2 = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const BILL_ST = { unpaid: ["Not paid", "bad"], partially_paid: ["Part paid", "warn"], paid: ["Paid", "good"], refunded: ["Refunded", ""], cancelled: ["Cancelled", ""] };
+  const bl = { from: "", to: "", q: "" };
+  async function loadBills() {
+    if (!bl.to) { bl.to = todayIso(); bl.from = isoAdd(bl.to, -30); }
+    data.bills = await api("desk_bills", { from: bl.from, to: bl.to, q: bl.q }); drawBills();
+  }
+  function drawBills() {
+    const B = data.bills;
+    $("main").innerHTML = `<div class="page-head"><h2>Bills &amp; refunds</h2><p>Every bill in a period. ${B.is_admin ? "Admins can refund what a patient paid; a credit note is made for the accountant." : "Only an admin can give a refund."}</p></div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px" class="noprint">
+        <label>From<input type="date" id="blFrom" value="${esc(bl.from)}"></label><label>To<input type="date" id="blTo" value="${esc(bl.to)}"></label>
+        <label style="flex:1;min-width:220px">Search<input id="blQ" value="${esc(bl.q)}" placeholder="Bill number, patient or phone"></label></div>
+      <div class="card" style="overflow-x:auto">${B.bills.length ? `<table><thead><tr><th>Bill</th><th>Patient</th><th>Items</th><th style="text-align:right">Total</th><th style="text-align:right">Paid</th><th style="text-align:right">Refunded</th><th>Status</th><th></th></tr></thead><tbody>
+        ${B.bills.map((x) => { const st = BILL_ST[x.status] || [x.status, ""], can = B.is_admin && Number(x.paid) - Number(x.credited) > 0;
+          return `<tr><td style="white-space:nowrap"><strong>${esc(x.number || "Draft")}</strong><div class="sub">${esc(x.date)}</div></td>
+            <td>${esc(x.patient)}${x.is_test ? ` <span class="tag">Test</span>` : ""}<div class="sub">${esc(x.phone || "")}</div></td>
+            <td style="max-width:280px">${esc(x.items || "")}${x.credit_notes.map((c) => `<div class="sub">${esc(c.number)}: ${rs2(c.amount)} back by ${esc(c.method === "upi" ? "UPI" : c.method)} · ${esc(c.reason)}</div>`).join("")}</td>
+            <td style="text-align:right">${rs2(x.total)}</td><td style="text-align:right">${rs2(x.paid)}${x.paid_by ? `<div class="sub">${esc(x.paid_by)}</div>` : ""}</td>
+            <td style="text-align:right">${Number(x.credited) ? rs2(x.credited) : "–"}</td>
+            <td><span class="tag ${st[1]}">${esc(st[0])}</span>${Number(x.due) > 0 && x.status !== "refunded" ? `<div class="sub">${rs2(x.due)} due</div>` : ""}</td>
+            <td>${can ? `<button class="btn quiet small" data-refund="${esc(x.invoice_id)}">Refund</button>` : ""}</td></tr>`; }).join("")}</tbody></table>`
+        : `<p class="sub" style="margin:0">No bills in this period${bl.q ? " for that search" : ""}.</p>`}</div>
+      <h3 class="subhead" style="margin-top:26px">For the accountant</h3>
+      <div class="card noprint"><p style="margin:0 0 10px">An Excel file with four sheets: bills (with CGST, SGST and IGST), bill items, payments received, and credit notes (refunds).</p>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:end"><label>From<input type="date" id="exFrom" value="${esc(bl.from)}"></label><label>To<input type="date" id="exTo" value="${esc(bl.to)}"></label>
+          <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="exTest" style="width:20px;height:20px"> Include test patients</label>
+          <button class="btn" id="exGo">Download Excel file</button></div></div>`;
+    let t = null;
+    $("blFrom").onchange = () => { bl.from = $("blFrom").value; loadBills().catch((e) => toast(e.message)); };
+    $("blTo").onchange = () => { bl.to = $("blTo").value; loadBills().catch((e) => toast(e.message)); };
+    $("blQ").oninput = () => { clearTimeout(t); t = setTimeout(() => { bl.q = $("blQ").value.trim(); loadBills().then(() => { const q = $("blQ"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }).catch((e) => toast(e.message)); }, 350); };
+    document.querySelectorAll("[data-refund]").forEach((b) => b.onclick = () => refundSheet(B.bills.find((x) => x.invoice_id === b.dataset.refund)));
+    $("exGo").onclick = async () => {
+      const g = $("exGo"); g.disabled = true; g.textContent = "Preparing…";
+      try {
+        const r = await api("desk_bills_export", { from: $("exFrom").value, to: $("exTo").value, include_test: $("exTest").checked });
+        const file = xlsxFile([{ name: "Bills", rows: r.bills }, { name: "Bill items", rows: r.items }, { name: "Payments", rows: r.payments }, { name: "Credit notes", rows: r.credit_notes }]);
+        const url = URL.createObjectURL(new Blob([file], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+        const a = document.createElement("a"); a.href = url; a.download = `Bills ${r.from} to ${r.to}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        toast(`Downloaded ${r.bills.length} bill${r.bills.length === 1 ? "" : "s"}.`);
+      } catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); }
+      g.disabled = false; g.textContent = "Download Excel file";
+    };
+  }
+  function refundSheet(x) {
+    const left = Number(x.paid) - Number(x.credited);
+    openSheet(`<h3>Refund on ${esc(x.number)}</h3><p>${esc(x.patient)} paid ${rs2(x.paid)}${Number(x.credited) ? `, ${rs2(x.credited)} already refunded` : ""}. You can refund up to ${rs2(left)}.</p>
+      <label>Amount to refund (₹)<input type="number" id="rfAmt" min="1" step="0.01" max="${left}" value="${left}"></label>
+      <label>Why?<input id="rfWhy" maxlength="300" placeholder="e.g. Second session not done; patient moved city"></label>
+      <p class="sub" style="margin:0 0 6px">How the money goes back</p>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">${[["cash", "Cash"], ["upi", "UPI"], ["card", "Card"], ["bank", "Bank transfer"], ["razorpay", "Razorpay"]].map(([k, l], i) =>
+        `<button type="button" class="chipb" data-rfm="${k}" aria-pressed="${i === 0}">${l}</button>`).join("")}</div>
+      <label>Reference (optional)<input id="rfRef" maxlength="100" placeholder="UPI ref, card slip or bank ref"></label>
+      <p class="sub">A credit note is made with the GST reversed in proportion. For Razorpay, also start the refund in your Razorpay dashboard.</p>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Back</button><button class="btn" id="fGo">Make credit note</button></div>`, async () => {
+        const m = document.querySelector("[data-rfm][aria-pressed=true]").dataset.rfm, go = $("fGo"); go.disabled = true;
+        try { const r = await api("desk_credit_note", { invoice_id: x.invoice_id, amount: $("rfAmt").value, reason: $("rfWhy").value, refund_method: m, reference: $("rfRef").value });
+          closeSheet(); toast(`Credit note ${r.number} made: ${rs2(r.amount)} back on ${r.bill}.`); await loadBills(); }
+        catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); go.disabled = false; }
+      });
+    document.querySelectorAll("[data-rfm]").forEach((b) => b.onclick = () => document.querySelectorAll("[data-rfm]").forEach((o) => o.setAttribute("aria-pressed", String(o === b))));
+  }
+  let deDay = "";
+  async function loadDayEnd() { data.dayend = await api("desk_day_end", { day: deDay || todayIso() }); drawDayEnd(); }
+  function drawDayEnd() {
+    const D = data.dayend, tin = D.by_method.reduce((n, m) => n + Number(m.in), 0), tout = D.by_method.reduce((n, m) => n + Number(m.out), 0);
+    $("main").innerHTML = `<div class="page-head"><h2>Day-end</h2><p>Money in and out for one day, by payment method, to match the cash drawer and the card and UPI statements.</p></div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px" class="noprint">
+        <button class="btn quiet small" data-dday="${isoAdd(D.day, -1)}">&lsaquo; Previous</button><label style="margin:0">Day<input type="date" id="deDay" value="${esc(D.day)}"></label>
+        <button class="btn quiet small" data-dday="${isoAdd(D.day, 1)}">Next &rsaquo;</button><span style="flex:1"></span><button class="btn quiet" id="dePrint">Print</button></div>
+      <h3 style="margin:0 0 10px">${esc(D.label)}</h3>
+      <div class="cards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px">
+        <div class="card"><div class="sub">Received</div><strong style="font-size:24px">${rs2(tin)}</strong></div>
+        <div class="card"><div class="sub">Refunded</div><strong style="font-size:24px">${rs2(tout)}</strong></div>
+        <div class="card"><div class="sub">Net</div><strong style="font-size:24px">${rs2(tin - tout)}</strong></div>
+        <div class="card"><div class="sub">Bills made</div><strong style="font-size:24px">${D.bills_made.count}</strong><div class="sub">${rs2(D.bills_made.total)}${Number(D.still_due_today) ? ` · ${rs2(D.still_due_today)} still due` : ""}</div></div></div>
+      <div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 8px">By payment method</h3>${D.by_method.length ? `<table><thead><tr><th>Method</th><th style="text-align:right">Received</th><th style="text-align:right">Refunded</th><th style="text-align:right">Net</th></tr></thead><tbody>
+        ${D.by_method.map((m) => `<tr><td>${esc(m.method)}</td><td style="text-align:right">${rs2(m.in)}</td><td style="text-align:right">${Number(m.out) ? rs2(m.out) : "–"}</td><td style="text-align:right"><strong>${rs2(m.net)}</strong></td></tr>`).join("")}</tbody></table>`
+        : `<p class="sub" style="margin:0">No money in or out this day.</p>`}
+        ${Number(D.petty_cash_spent) ? `<p class="sub" style="margin:10px 0 0">Petty cash spent this day: ${rs2(D.petty_cash_spent)} (from the petty cash box, not the bills drawer).</p>` : ""}</div>
+      <div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 8px">Payments</h3>${D.payments.length ? `<table><thead><tr><th>Time</th><th>Bill</th><th>Patient</th><th>Method</th><th style="text-align:right">Amount</th></tr></thead><tbody>
+        ${D.payments.map((x) => `<tr><td>${esc(x.time)}</td><td>${esc(x.bill)}</td><td>${esc(x.patient)}</td><td>${esc(x.method)}${x.reference ? `<div class="sub">${esc(x.reference)}</div>` : ""}</td><td style="text-align:right">${rs2(x.amount)}</td></tr>`).join("")}</tbody></table>` : `<p class="sub" style="margin:0">None.</p>`}</div>
+      <div class="card"><h3 style="margin:0 0 8px">Refunds</h3>${D.refunds.length ? `<table><thead><tr><th>Credit note</th><th>Bill</th><th>Patient</th><th>Method</th><th>Why</th><th style="text-align:right">Amount</th></tr></thead><tbody>
+        ${D.refunds.map((x) => `<tr><td>${esc(x.number)}</td><td>${esc(x.bill)}</td><td>${esc(x.patient)}</td><td>${esc(x.method)}</td><td>${esc(x.reason)}${x.by ? `<div class="sub">by ${esc(x.by)}</div>` : ""}</td><td style="text-align:right">${rs2(x.amount)}</td></tr>`).join("")}</tbody></table>` : `<p class="sub" style="margin:0">None.</p>`}</div>`;
+    document.querySelectorAll("[data-dday]").forEach((b) => b.onclick = () => { deDay = b.dataset.dday; loadDayEnd().catch((e) => toast(e.message)); });
+    $("deDay").onchange = () => { if ($("deDay").value) { deDay = $("deDay").value; loadDayEnd().catch((e) => toast(e.message)); } };
+    $("dePrint").onclick = () => window.print();
+  }
+  // A small Excel writer (several sheets, bold headers, numbers as numbers, YYYY-MM-DD as dates). No outside libraries.
+  function xlsxFile(sheets) {
+    const enc = new TextEncoder(), x = (v) => String(v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
+    const col = (i) => { let s = ""; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+    const dateNum = (d) => { const [y, m, dd] = d.split("-").map(Number); return (Date.UTC(y, m - 1, dd) - Date.UTC(1899, 11, 30)) / 864e5; };
+    const sheetXml = (rows) => {
+      const keys = rows.length ? Object.keys(rows[0]) : ["(no rows)"];
+      const widths = keys.map((k) => Math.min(48, Math.max(k.length, ...rows.slice(0, 200).map((r) => String(r[k] ?? "").length)) + 2));
+      const cell = (v, ref, isHead) => {
+        if (isHead) return `<c r="${ref}" t="inlineStr" s="1"><is><t>${x(v)}</t></is></c>`;
+        if (v === null || v === undefined || v === "") return "";
+        if (typeof v === "number") return `<c r="${ref}" s="3"><v>${v}</v></c>`;
+        if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return `<c r="${ref}" s="2"><v>${dateNum(v)}</v></c>`;
+        if (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v) && v.length < 15 && !/^0\d/.test(v)) return `<c r="${ref}" s="3"><v>${Number(v)}</v></c>`;
+        return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${x(v)}</t></is></c>`;
+      };
+      const body = [`<row r="1">${keys.map((k, i) => cell(k, col(i) + 1, true)).join("")}</row>`,
+        ...rows.map((r, ri) => `<row r="${ri + 2}">${keys.map((k, i) => cell(r[k], col(i) + (ri + 2))).join("")}</row>`)].join("");
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">`
+        + `<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
+        + `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${body}</sheetData>`
+        + (rows.length ? `<autoFilter ref="A1:${col(keys.length - 1)}${rows.length + 1}"/>` : "") + `</worksheet>`;
+    };
+    const files = [
+      ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`],
+      ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+      ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(sh.name).slice(0, 31)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`],
+      ["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+      ["xl/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd mmm yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8EEF6"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="4" applyNumberFormat="1"/></cellXfs></styleSheet>`],
+      ...sheets.map((sh, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sh.rows)]),
+    ].map(([name, text]) => ({ name: enc.encode(name), data: enc.encode(text) }));
+    const T = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; T[n] = c >>> 0; }
+    const crc = (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+    const parts = [], central = []; let off = 0;
+    for (const f of files) {
+      const c32 = crc(f.data), sz = f.data.length, h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint32(14, c32, true); h.setUint32(18, sz, true); h.setUint32(22, sz, true); h.setUint16(26, f.name.length, true);
+      parts.push(new Uint8Array(h.buffer), f.name, f.data);
+      const d = new DataView(new ArrayBuffer(46));
+      d.setUint32(0, 0x02014b50, true); d.setUint16(4, 20, true); d.setUint16(6, 20, true); d.setUint16(8, 0x0800, true); d.setUint32(16, c32, true); d.setUint32(20, sz, true); d.setUint32(24, sz, true); d.setUint16(28, f.name.length, true); d.setUint32(42, off, true);
+      central.push(new Uint8Array(d.buffer), f.name); off += 30 + f.name.length + sz;
+    }
+    const cd = central.reduce((n, p) => n + p.length, 0), e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cd, true); e.setUint32(16, off, true);
+    const all = [...parts, ...central, new Uint8Array(e.buffer)], out = new Uint8Array(all.reduce((n, p) => n + p.length, 0));
+    let o = 0; for (const p of all) { out.set(p, o); o += p.length; }
+    return out;
+  }
   // ---------- sheets ----------
   function openSheet(html, onGo) {
     $("sheetBox").innerHTML = html; $("sheet").hidden = false;
@@ -1846,7 +2004,7 @@
 
   // ---------- start ----------
   if (!KEY) showLock("device");
-  else if (SESSION) api("desk_today").then(() => unlock()).catch((e) => { if (!["locked", "device"].includes(e.message)) showLock(); });
+  else if (SESSION) api("desk_whoami").then((r) => { me = { name: r.me.name, role: r.me.role }; unlock(); }).catch((e) => { if (!["locked", "device"].includes(e.message)) showLock(); });
   else showLock();
 })();
 </script>

@@ -289,6 +289,7 @@
     <button class="tab" role="tab" data-tab="move">Bookings to move <span class="count" id="cMove" hidden></span></button>
     <button class="tab" role="tab" data-tab="waitlist">Waitlist</button>
     <button class="tab" role="tab" data-tab="stock">Stock</button>
+    <button class="tab" role="tab" data-tab="pharmacy">Pharmacy</button>
     <button class="tab" role="tab" data-tab="petty">Petty cash <span class="count" id="cPetty" hidden></span></button>
     <button class="tab" role="tab" data-tab="doctors">Doctors</button>
     <button class="tab" role="tab" data-tab="staff" id="staffTab" hidden>Staff</button>
@@ -421,7 +422,7 @@
   // ---------- tabs ----------
   // Sections on the top row; the pages of the chosen section on the row below (only when it has more than one).
   const GROUPS = { today: ["today"], bookings: ["appts", "calls", "move", "waitlist"], alerts: ["alerts"],
-    money: ["billing", "bills", "dayend", "quotes", "packages", "petty"], clinic: ["doctors", "treatments", "stock", "staff"], reports: ["reports", "patients"] };
+    money: ["billing", "bills", "dayend", "quotes", "packages", "petty"], clinic: ["doctors", "treatments", "stock", "pharmacy", "staff"], reports: ["reports", "patients"] };
   const lastInGroup = {};
   const groupOf = (t) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(t)) || "today";
   const pageBtn = (t) => document.querySelector(`#subnav .tab[data-tab="${t}"]`);
@@ -489,6 +490,7 @@
       if (tab === "treatments" && !quiet) { data.trAdmin = await api("desk_treatments_admin"); drawTreatments(); }
       if (tab === "bills" && !quiet) await loadBills();
       if (tab === "dayend" && !quiet) await loadDayEnd();
+      if (tab === "pharmacy" && !quiet) { data.ph = await api("desk_pharmacy"); drawPharmacy(); }
     } catch (e) { if (!["locked", "device"].includes(e.message) && !quiet) $("main").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
   }
   const tick = () => { const d = new Date(); $("clock").textContent = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
@@ -1976,6 +1978,174 @@
     let o = 0; for (const p of all) { out.set(p, o); o += p.length; }
     return out;
   }
+
+  // ---------- Pharmacy: sell, fill prescriptions, purchase orders, vendors, products ----------
+  let phView = "sell";
+  const PO_ST = { ordered: ["Ordered", "warn"], part_received: ["Part received", "warn"], received: ["Received", "good"], cancelled: ["Cancelled", ""] };
+  const qty = (n) => Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  let sale = { patient: null, lines: [], rx_id: null, rx_seen: false };
+  function drawPharmacy() {
+    const P = data.ph, sellable = P.items.filter((i) => i.for_sale), open = P.orders.filter((o) => ["ordered", "part_received"].includes(o.status)).length;
+    const toFill = P.prescriptions.filter((r) => !r.filled).length;
+    const views = [["sell", "Sell"], ["rx", `Prescriptions${toFill ? ` (${toFill})` : ""}`], ["orders", `Orders${open ? ` (${open})` : ""}`], ["vendors", "Vendors"], ["products", "Products & prices"]];
+    let body = "";
+    if (phView === "sell") {
+      const total = sale.lines.reduce((n, l) => { const it = P.items.find((i) => i.item_id === l.item_id); return n + (it ? Number(it.mrp) * Number(l.qty || 0) * (1 - Number(l.discount_pct || 0) / 100) : 0); }, 0);
+      const needRx = sale.lines.some((l) => P.items.find((i) => i.item_id === l.item_id)?.rx_required);
+      body = !sellable.length ? `<div class="card"><p style="margin:0">No products are for sale yet. ${P.is_admin ? "Set a selling price under Products &amp; prices." : "Ask the admin to set selling prices under Products &amp; prices."}</p></div>`
+        : `<div class="card"><label>Patient<input id="slQ" placeholder="Name, mobile or patient ID" autocomplete="off" ${sale.patient ? "hidden" : ""}></label>
+          <div id="slWho">${sale.patient ? `<strong>${esc(sale.patient.name)}</strong> <span class="sub">${esc(sale.patient.phone || "")}</span> <button class="linkbtn" id="slChange">Change</button>` : ""}</div>
+          <table style="margin-top:12px"><thead><tr><th>Product</th><th style="width:110px">Qty</th><th style="width:110px">Discount %</th><th style="text-align:right">Amount</th><th></th></tr></thead><tbody>
+          ${sale.lines.map((l, i) => { const it = P.items.find((x) => x.item_id === l.item_id) || {};
+            return `<tr><td><select data-sli="${i}" style="min-width:240px">${sellable.map((x) => `<option value="${esc(x.item_id)}" ${x.item_id === l.item_id ? "selected" : ""}>${esc(x.name)} · ₹${qty(x.mrp)}${x.rx_required ? " · Rx" : ""} (${qty(x.qty)} in stock)</option>`).join("")}</select></td>
+              <td><input type="number" min="1" step="1" data-slq="${i}" value="${esc(l.qty)}" style="width:90px"></td><td><input type="number" min="0" max="100" data-sld="${i}" value="${esc(l.discount_pct || 0)}" style="width:90px"></td>
+              <td style="text-align:right">${rs2(Number(it.mrp || 0) * Number(l.qty || 0) * (1 - Number(l.discount_pct || 0) / 100))}</td><td><button class="linkbtn" data-slx="${i}">Remove</button></td></tr>`; }).join("")}
+          </tbody></table>
+          <button class="btn quiet small" id="slAdd" style="margin-top:8px">+ Add a product</button>
+          ${needRx && !sale.rx_id ? `<label style="display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--ink)"><input type="checkbox" id="slRx" ${sale.rx_seen ? "checked" : ""} style="width:20px;height:20px"> I have seen the patient's prescription for the Rx items</label>` : ""}
+          ${sale.rx_id ? `<p class="sub" style="margin:10px 0 0">Filling prescription ${esc(P.prescriptions.find((r) => r.rx_id === sale.rx_id)?.number || "")}.</p>` : ""}
+          <div style="display:flex;align-items:center;gap:12px;margin-top:14px"><strong style="font-size:20px">Total ${rs2(total)}</strong><span class="sub">GST included</span><span style="flex:1"></span>
+            <button class="btn quiet" id="slClear">Clear</button><button class="btn" id="slGo">Make bill</button></div>
+          <div class="err" id="slErr" hidden></div></div>
+          <p class="sub">The bill goes to Billing &gt; Bills, where you take the payment as usual. The products come out of stock.</p>`;
+    } else if (phView === "rx") {
+      body = P.prescriptions.length ? P.prescriptions.map((r) => `<div class="card" style="margin-bottom:10px"><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
+          <strong>${esc(r.patient)}</strong><span class="sub">${esc(r.number || "")} · ${esc(r.doctor || "")} · ${esc(r.when)}</span><span style="flex:1"></span>
+          ${r.filled ? `<span class="tag good">Filled</span>` : `<button class="btn small" data-fill="${esc(r.rx_id)}">Fill</button>`}</div>
+          <ul style="margin:8px 0 0 18px">${(r.items || []).map((m) => `<li>${esc(m.medicine || "")}${m.strength ? " " + esc(m.strength) : ""} <span class="sub">${esc([m.how, m.when, m.days].filter((x) => x && x !== "—").join(" · "))}</span></li>`).join("")}</ul></div>`).join("")
+        : `<div class="card"><p style="margin:0">No prescriptions in the last 3 days.</p></div>`;
+    } else if (phView === "orders") {
+      body = `<div style="margin-bottom:10px"><button class="btn" id="poNew" ${P.vendors.length ? "" : "disabled"}>New purchase order</button>${P.vendors.length ? "" : ` <span class="sub">Add a vendor first.</span>`}</div>
+        ${P.orders.length ? P.orders.map((o) => { const st = PO_ST[o.status] || [o.status, ""];
+          return `<div class="card" style="margin-bottom:10px"><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><strong>${esc(o.number)}</strong><span>${esc(o.vendor)}</span>
+            <span class="tag ${st[1]}">${esc(st[0])}</span><span class="sub">Made ${esc(o.made)}${o.by ? ` by ${esc(o.by)}` : ""}${o.expected_on ? ` · expected ${esc(o.expected_on)}` : ""}${o.received ? ` · received ${esc(o.received)}` : ""}${o.vendor_bill_no ? ` · vendor bill ${esc(o.vendor_bill_no)}` : ""}</span>
+            <span style="flex:1"></span>${["ordered", "part_received"].includes(o.status) ? `<button class="btn small" data-porecv="${esc(o.po_id)}">Goods arrived</button>` : ""}
+            ${o.vendor_phone ? `<button class="btn quiet small" data-powa="${esc(o.po_id)}">Send on WhatsApp</button>` : ""}${o.status === "ordered" ? `<button class="linkbtn" data-pocancel="${esc(o.po_id)}">Cancel</button>` : ""}</div>
+            <table style="margin-top:8px"><thead><tr><th>Item</th><th style="text-align:right">Ordered</th><th style="text-align:right">Arrived</th><th style="text-align:right">Cost each</th></tr></thead><tbody>
+            ${(o.lines || []).map((l) => `<tr><td>${esc(l.name)}</td><td style="text-align:right">${qty(l.qty)} ${esc(l.unit)}</td><td style="text-align:right">${qty(l.qty_received)}</td><td style="text-align:right">${l.cost != null ? rs2(l.cost) : "–"}</td></tr>`).join("")}</tbody></table>
+            ${o.total ? `<p class="sub" style="margin:6px 0 0">Order value ${rs2(o.total)} before GST</p>` : ""}${o.notes ? `<p class="sub" style="margin:4px 0 0">${esc(o.notes)}</p>` : ""}</div>`; }).join("")
+          : `<div class="card"><p style="margin:0">No purchase orders yet.</p></div>`}`;
+    } else if (phView === "vendors") {
+      body = `<div style="margin-bottom:10px"><button class="btn" id="vnNew">Add a vendor</button></div>${P.vendors.length ? `<div class="card"><table><thead><tr><th>Vendor</th><th>GSTIN</th><th>Contact</th><th></th></tr></thead><tbody>
+        ${P.vendors.map((v) => `<tr><td><strong>${esc(v.name)}</strong>${v.address ? `<div class="sub">${esc(v.address)}</div>` : ""}</td><td>${esc(v.gstin || "–")}</td><td>${esc(v.phone || "")}${v.email ? `<div class="sub">${esc(v.email)}</div>` : ""}</td>
+          <td><button class="btn quiet small" data-vnedit="${esc(v.vendor_id)}">Edit</button></td></tr>`).join("")}</tbody></table></div>` : `<div class="card"><p style="margin:0">No vendors yet.</p></div>`}`;
+    } else {
+      body = `<p class="sub">Everything in Stock is listed here. ${P.is_admin ? "Set a selling price (MRP, GST included) to sell an item at the counter." : "Only an admin can change prices."}</p>
+        <div class="card" style="overflow-x:auto"><table><thead><tr><th>Item</th><th style="text-align:right">In stock</th><th>For sale</th><th style="text-align:right">MRP</th><th>GST</th><th>HSN</th><th>Vendor</th><th></th></tr></thead><tbody>
+        ${P.items.map((i) => `<tr><td><strong>${esc(i.name)}</strong>${i.rx_required ? ` <span class="tag warn">Rx</span>` : ""}</td><td style="text-align:right">${qty(i.qty)} ${esc(i.unit)}${i.low ? ` <span class="tag bad">Low</span>` : ""}</td>
+          <td>${i.for_sale ? `<span class="tag good">Yes</span>` : `<span class="sub">Clinic use</span>`}</td><td style="text-align:right">${i.mrp != null ? rs2(i.mrp) : "–"}</td><td>${qty(i.gst_rate)}%</td><td>${esc(i.hsn || "–")}</td><td>${esc(i.vendor || "–")}</td>
+          <td>${P.is_admin ? `<button class="btn quiet small" data-prset="${esc(i.item_id)}">Edit</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+    }
+    $("main").innerHTML = `<div class="page-head"><h2>Pharmacy</h2><p>Sell products, fill the doctors' prescriptions, order from vendors and receive the goods into stock.</p></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px">${views.map(([k, l]) => `<button class="chipb" data-phv="${k}" aria-pressed="${phView === k}">${esc(l)}</button>`).join("")}</div>${body}`;
+    document.querySelectorAll("[data-phv]").forEach((b) => b.onclick = () => { phView = b.dataset.phv; drawPharmacy(); });
+    if (phView === "sell" && sellable.length) {
+      if (!sale.lines.length) sale.lines.push({ item_id: sellable[0].item_id, qty: 1, discount_pct: 0 });
+      let tq;
+      if ($("slQ")) $("slQ").oninput = () => { clearTimeout(tq); const q = $("slQ").value.trim(); if (q.length < 2) { $("slWho").innerHTML = ""; return; }
+        tq = setTimeout(async () => { const r = await api("desk_patient_find", { q }).catch(() => ({ patients: [] }));
+          $("slWho").innerHTML = r.patients.length ? `<div class="pick-list">${r.patients.map((x, i) => `<button type="button" data-slp="${i}"><strong>${esc(x.name)}</strong> <span class="sub">${esc(x.phone)} · ${esc(x.code || "")}</span></button>`).join("")}</div>`
+            : `<span class="sub">No patient found. Add them first with Book an appointment, or at the kiosk.</span>`;
+          document.querySelectorAll("[data-slp]").forEach((b) => b.onclick = () => { sale.patient = r.patients[Number(b.dataset.slp)]; drawPharmacy(); }); }, 250); };
+      if ($("slChange")) $("slChange").onclick = () => { sale.patient = null; sale.rx_id = null; drawPharmacy(); };
+      document.querySelectorAll("[data-sli]").forEach((e) => e.onchange = () => { sale.lines[Number(e.dataset.sli)].item_id = e.value; drawPharmacy(); });
+      document.querySelectorAll("[data-slq]").forEach((e) => e.onchange = () => { sale.lines[Number(e.dataset.slq)].qty = e.value; drawPharmacy(); });
+      document.querySelectorAll("[data-sld]").forEach((e) => e.onchange = () => { sale.lines[Number(e.dataset.sld)].discount_pct = e.value; drawPharmacy(); });
+      document.querySelectorAll("[data-slx]").forEach((e) => e.onclick = () => { sale.lines.splice(Number(e.dataset.slx), 1); drawPharmacy(); });
+      $("slAdd").onclick = () => { sale.lines.push({ item_id: sellable[0].item_id, qty: 1, discount_pct: 0 }); drawPharmacy(); };
+      if ($("slRx")) $("slRx").onchange = () => { sale.rx_seen = $("slRx").checked; };
+      $("slClear").onclick = () => { sale = { patient: null, lines: [], rx_id: null, rx_seen: false }; drawPharmacy(); };
+      $("slGo").onclick = async () => {
+        const e = $("slErr"), go = $("slGo"); e.hidden = true;
+        if (!sale.patient) { e.textContent = "Choose the patient."; e.hidden = false; return; }
+        go.disabled = true;
+        try { const r = await api("desk_sale", { patient_id: sale.patient.patient_id, rx_id: sale.rx_id || "", rx_seen: sale.rx_seen, lines: sale.lines });
+          toast(`Bill ${r.number} made for ${rs2(r.total)}. Take the payment in Billing > Bills.`); sale = { patient: null, lines: [], rx_id: null, rx_seen: false };
+          data.ph = await api("desk_pharmacy"); drawPharmacy(); }
+        catch (err) { if (!["locked", "device"].includes(err.message)) { e.textContent = err.message; e.hidden = false; } go.disabled = false; }
+      };
+    }
+    document.querySelectorAll("[data-fill]").forEach((b) => b.onclick = () => {
+      const r = P.prescriptions.find((x) => x.rx_id === b.dataset.fill);
+      // Match each medicine to a product by name; anything without a match is left for the desk to add.
+      const lines = [], missing = [];
+      (r.items || []).forEach((m) => { const n = String(m.medicine || "").toLowerCase().trim(); if (!n) return;
+        const it = sellable.find((x) => x.name.toLowerCase().includes(n) || n.includes(x.name.toLowerCase().split(",")[0]));
+        if (it) lines.push({ item_id: it.item_id, qty: 1, discount_pct: 0 }); else missing.push(m.medicine); });
+      sale = { patient: { patient_id: r.patient_id, name: r.patient, phone: r.phone }, lines, rx_id: r.rx_id, rx_seen: true };
+      phView = "sell"; drawPharmacy();
+      if (missing.length) toast(`Not in the pharmacy: ${missing.join(", ")}. Add them by hand if you stock them under another name.`);
+    });
+    if ($("poNew")) $("poNew").onclick = () => poSheet();
+    document.querySelectorAll("[data-porecv]").forEach((b) => b.onclick = () => receiveSheet(P.orders.find((o) => o.po_id === b.dataset.porecv)));
+    document.querySelectorAll("[data-pocancel]").forEach((b) => b.onclick = () => openSheet(`<h3>Cancel this order?</h3><p>Tell the vendor too.</p>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Keep it</button><button class="btn" id="fGo">Cancel order</button></div>`,
+      () => submit("desk_po_cancel", { po_id: b.dataset.pocancel }, "Order cancelled.")));
+    document.querySelectorAll("[data-powa]").forEach((b) => b.onclick = () => {
+      const o = P.orders.find((x) => x.po_id === b.dataset.powa), ph = String(o.vendor_phone).replace(/\D/g, "");
+      const text = `Purchase order ${o.number} from ${$("clinic").textContent || "our clinic"}:\n${o.lines.map((l) => `- ${l.name}: ${qty(l.qty)} ${l.unit}`).join("\n")}${o.notes ? `\n${o.notes}` : ""}\nPlease confirm the delivery date. Thank you.`;
+      window.open(`https://wa.me/${ph.length === 10 ? "91" + ph : ph}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+    });
+    if ($("vnNew")) $("vnNew").onclick = () => vendorSheet(null);
+    document.querySelectorAll("[data-vnedit]").forEach((b) => b.onclick = () => vendorSheet(P.vendors.find((v) => v.vendor_id === b.dataset.vnedit)));
+    document.querySelectorAll("[data-prset]").forEach((b) => b.onclick = () => productSheet(P.items.find((i) => i.item_id === b.dataset.prset)));
+  }
+  function vendorSheet(v) {
+    v = v || {};
+    openSheet(`<h3>${v.vendor_id ? "Edit vendor" : "Add a vendor"}</h3>
+      <label>Name<input id="vnName" maxlength="120" value="${esc(v.name || "")}"></label>
+      <div class="two"><label>GSTIN<input id="vnGst" maxlength="15" value="${esc(v.gstin || "")}" placeholder="27ABCDE1234F1Z5"></label><label>Phone (WhatsApp)<input id="vnPh" value="${esc(v.phone || "")}"></label></div>
+      <label>Email<input id="vnEm" value="${esc(v.email || "")}"></label><label>Address<input id="vnAd" value="${esc(v.address || "")}"></label>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`,
+      () => submit("desk_vendor_save", { vendor_id: v.vendor_id || "", name: $("vnName").value, gstin: $("vnGst").value, phone: $("vnPh").value, email: $("vnEm").value, address: $("vnAd").value }, "Vendor saved."));
+  }
+  function productSheet(i) {
+    const P = data.ph;
+    openSheet(`<h3>${esc(i.name)}</h3>
+      <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="prSale" ${i.for_sale ? "checked" : ""} style="width:20px;height:20px"> Sold at the counter (not only used in treatments)</label>
+      <div class="two"><label>MRP per ${esc(i.unit)} (₹, GST included)<input type="number" id="prMrp" min="0" step="0.01" value="${esc(i.mrp ?? "")}"></label>
+        <label>GST<select id="prGst">${[0, 5, 12, 18, 28].map((g) => `<option value="${g}" ${Number(i.gst_rate) === g ? "selected" : ""}>${g}%</option>`).join("")}</select></label></div>
+      <div class="two"><label>HSN code<input id="prHsn" value="${esc(i.hsn || "")}" placeholder="e.g. 3004"></label>
+        <label>Usual vendor<select id="prVn"><option value="">None</option>${P.vendors.map((v) => `<option value="${esc(v.vendor_id)}" ${v.vendor_id === i.vendor_id ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select></label></div>
+      <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="prRx" ${i.rx_required ? "checked" : ""} style="width:20px;height:20px"> Needs a prescription</label>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`,
+      () => submit("desk_product_set", { item_id: i.item_id, for_sale: $("prSale").checked, mrp: $("prMrp").value, gst_rate: $("prGst").value, hsn: $("prHsn").value, rx_required: $("prRx").checked, vendor_id: $("prVn").value }, "Saved."));
+  }
+  function poSheet() {
+    const P = data.ph, lines = [{ item_id: "", qty: "", cost: "" }];
+    const draw = () => {
+      const vid = $("poVn") ? $("poVn").value : (P.vendors[0] || {}).vendor_id;
+      const items = [...P.items].sort((a, b) => (b.vendor_id === vid) - (a.vendor_id === vid) || (b.low - a.low) || a.name.localeCompare(b.name));
+      $("poLines").innerHTML = lines.map((l, k) => `<div style="display:grid;grid-template-columns:1fr 90px 110px auto;gap:6px;align-items:end;margin-bottom:6px">
+        <label style="margin:0">${k ? "" : "Item"}<select data-pli="${k}"><option value="">Choose…</option>${items.map((i) => `<option value="${esc(i.item_id)}" ${i.item_id === l.item_id ? "selected" : ""}>${esc(i.name)} (${qty(i.qty)} ${esc(i.unit)}${i.low ? ", low" : ""})</option>`).join("")}</select></label>
+        <label style="margin:0">${k ? "" : "Qty"}<input type="number" min="1" data-plq="${k}" value="${esc(l.qty)}"></label>
+        <label style="margin:0">${k ? "" : "Cost each ₹"}<input type="number" min="0" step="0.01" data-plc="${k}" value="${esc(l.cost)}"></label>
+        <button class="linkbtn" data-plx="${k}" ${lines.length < 2 ? "hidden" : ""}>Remove</button></div>`).join("");
+      document.querySelectorAll("[data-pli]").forEach((e) => e.onchange = () => { const l = lines[Number(e.dataset.pli)]; l.item_id = e.value; const it = P.items.find((i) => i.item_id === e.value); if (it && !l.cost && it.cost != null) l.cost = it.cost; draw(); });
+      document.querySelectorAll("[data-plq]").forEach((e) => e.oninput = () => { lines[Number(e.dataset.plq)].qty = e.value; });
+      document.querySelectorAll("[data-plc]").forEach((e) => e.oninput = () => { lines[Number(e.dataset.plc)].cost = e.value; });
+      document.querySelectorAll("[data-plx]").forEach((e) => e.onclick = () => { lines.splice(Number(e.dataset.plx), 1); draw(); });
+    };
+    openSheet(`<h3>New purchase order</h3>
+      <div class="two"><label>Vendor<select id="poVn">${P.vendors.map((v) => `<option value="${esc(v.vendor_id)}">${esc(v.name)}</option>`).join("")}</select></label><label>Expected on (optional)<input type="date" id="poExp"></label></div>
+      <div id="poLines"></div><button class="btn quiet small" id="poAdd">+ Add an item</button>
+      <label style="margin-top:10px">Note to the vendor (optional)<input id="poNote" maxlength="300"></label>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Make order</button></div>`,
+      () => submit("desk_po_save", { vendor_id: $("poVn").value, expected_on: $("poExp").value, notes: $("poNote").value, lines: lines.filter((l) => l.item_id) }, (r) => `Order ${r.number} made. Send it to the vendor on WhatsApp from the Orders list.`));
+    $("poVn").onchange = draw; $("poAdd").onclick = () => { lines.push({ item_id: "", qty: "", cost: "" }); draw(); };
+    draw();
+  }
+  function receiveSheet(o) {
+    openSheet(`<h3>Goods arrived: ${esc(o.number)}</h3><p>${esc(o.vendor)}. Enter what actually came; it's added to stock.</p>
+      ${o.lines.map((l, k) => `<div style="display:grid;grid-template-columns:1fr 100px 120px;gap:8px;align-items:end;margin-bottom:6px"><span>${esc(l.name)}<div class="sub">ordered ${qty(l.qty)}, arrived so far ${qty(l.qty_received)}</div></span>
+        <label style="margin:0">Arrived<input type="number" min="0" data-rq="${k}" value="${Math.max(0, Number(l.qty) - Number(l.qty_received))}"></label>
+        <label style="margin:0">Cost each ₹<input type="number" min="0" step="0.01" data-rc="${k}" value="${esc(l.cost ?? "")}"></label></div>`).join("")}
+      <label>Vendor's bill number (optional)<input id="rcBill" maxlength="60" value="${esc(o.vendor_bill_no || "")}"></label>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Add to stock</button></div>`,
+      () => submit("desk_po_receive", { po_id: o.po_id, vendor_bill_no: $("rcBill").value,
+        lines: o.lines.map((l, k) => ({ item_id: l.item_id, qty: document.querySelector(`[data-rq="${k}"]`).value, cost: document.querySelector(`[data-rc="${k}"]`).value })) },
+        (r) => r.status === "received" ? "Everything arrived and is in stock." : "Added to stock. The rest of the order is still open."));
+  }
   // ---------- sheets ----------
   function openSheet(html, onGo) {
     $("sheetBox").innerHTML = html; $("sheet").hidden = false;
@@ -1996,6 +2166,7 @@
       if (tab === "appts") { data.appts = await api("desk_appointments", { day: apptDay }); drawAppts(); }
       if (tab === "petty") { data.petty = await api("desk_petty", { month: pettyMonth }); drawPetty(); }
       if (tab === "stock") { data.stock = await api("desk_stock"); drawStock(); }
+      if (tab === "pharmacy") { data.ph = await api("desk_pharmacy"); drawPharmacy(); }
       if (tab === "quotes" && !qEdit) { data.quotes = await api("desk_quotes"); drawQuotes(); } }
     catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); if (go) go.disabled = false; }
   }

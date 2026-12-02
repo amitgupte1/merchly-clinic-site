@@ -284,7 +284,7 @@
 <div class="offline" id="offline" hidden>Not connected. The queue may be out of date.</div>
 <header>
   <div class="who"><h1 id="docName">Clinic Queue</h1><span class="room" id="room" hidden></span></div>
-  <div class="meta"><span id="today"></span><span id="clock"></span><button class="sound" id="soundBtn" aria-pressed="false">Sound off</button><button class="sound" id="lockBtn">Lock</button></div>
+  <div class="meta"><span id="today"></span><span id="clock"></span><button class="sound" id="soundBtn" aria-pressed="false">Sound off</button><button class="sound" id="pushBtn" aria-pressed="false" hidden>Phone alerts off</button><button class="sound" id="lockBtn">Lock</button></div>
 </header>
 <main>
   <section>
@@ -382,6 +382,60 @@
   if (!KEY) { gate("This device isn't set up yet", "Open the app once with the setup link from the clinic team."); return; }
 
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+  // ---- phone notifications: "Priya Sharma has checked in", even when this app is closed ----
+  const PUSH_API = "https://ywmujwgdqizmoszqvvlu.supabase.co/functions/v1/clinic-push";
+  const pushOk = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  let pushOn = false;
+  async function pushCall(action, extra) {
+    const r = await fetch(PUSH_API, { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": KEY }, body: JSON.stringify({ action, session: SESSION, ...extra }) });
+    const j = await r.json().catch(() => ({}));
+    if (j?.error?.code === "SESSION_EXPIRED") { showLock("Please sign in again."); throw new Error("locked"); }
+    if (!r.ok || !j.ok) throw new Error(j?.error?.message || "Something went wrong");
+    return j.result;
+  }
+  function setPush(on) { pushOn = on; const b = $("pushBtn"); b.hidden = false; b.setAttribute("aria-pressed", String(on)); b.textContent = on ? "Phone alerts on" : "Phone alerts off"; }
+  const keyBytes = (k) => { const b = atob(k.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((k.length + 3) % 4)); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
+  async function refreshPush() {
+    if (!SESSION) return;
+    if (!pushOk) { if (isIOS && !standalone) setPush(false); return; }
+    try {
+      const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+      const r = await pushCall("key", { endpoint: sub?.endpoint || "" });
+      setPush(!!sub && r.subscribed && Notification.permission === "granted");
+    } catch (_) { /* leave the button as it is */ }
+  }
+  $("pushBtn").onclick = async () => {
+    const b = $("pushBtn");
+    if (isIOS && !standalone) return toast("On iPhone: tap Share, then Add to Home Screen. Open the app from the new icon, sign in, and turn Phone alerts on there.", true);
+    if (!pushOk) return toast("This browser can't show phone alerts. Use Chrome on Android, or add the app to the home screen on iPhone.", true);
+    b.disabled = true;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      if (pushOn) {
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) { await pushCall("unsubscribe", { endpoint: sub.endpoint }); await sub.unsubscribe().catch(() => {}); }
+        setPush(false); toast("Phone alerts are off on this device.");
+      } else {
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") { toast("Notifications are blocked for this app. Allow them in the phone's settings for this site, then try again.", true); return; }
+        const { publicKey } = await pushCall("key", {});
+        let sub = await reg.pushManager.getSubscription();
+        if (sub && sub.options?.applicationServerKey) {
+          const cur = new Uint8Array(sub.options.applicationServerKey), want = keyBytes(publicKey);
+          if (cur.length !== want.length || cur.some((x, i) => x !== want[i])) { await sub.unsubscribe(); sub = null; }
+        }
+        sub = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
+        await pushCall("subscribe", { subscription: sub.toJSON() });
+        setPush(true);
+        const t = await pushCall("test", {});
+        toast(t.sent ? "Phone alerts are on. A test alert was sent to this device." : "Phone alerts are on.");
+      }
+    } catch (e) { if (e.message !== "locked") toast(e.message, true); }
+    finally { b.disabled = false; }
+  };
 
   // ---- sound: browsers need one tap first ----
   let audio = null, soundOn = false;
@@ -494,7 +548,7 @@
       if (!r.ok || !j.ok) throw new Error(j?.error?.message || "Something went wrong");
       SESSION = j.result.session; try { sessionStorage.setItem("clinic_doctor_session", SESSION); } catch (_) {}
       L.pin = ""; $("lock").hidden = true; lastTouch = Date.now();
-      enableSound(); keepAwake(); poll(); loadAway();
+      enableSound(); keepAwake(); poll(); loadAway(); refreshPush();
     } catch (e) { L.pin = ""; L.error = e.message; drawLock(); }
     finally { signing = false; }
   }
@@ -1353,7 +1407,7 @@
 
   $("gateBtn").onclick = () => { $("gate").hidden = true; enableSound(); keepAwake(); };
   // Start: signed in already in this tab (after a refresh)? Otherwise show the PIN screen.
-  if (SESSION) { gate("Clinic Queue", "Tap to start. This turns on the arrival sound and keeps the screen awake.", "Start"); poll(); }
+  if (SESSION) { gate("Clinic Queue", "Tap to start. This turns on the arrival sound and keeps the screen awake.", "Start"); poll(); refreshPush(); }
   else showLock("");
 })();
 </script>

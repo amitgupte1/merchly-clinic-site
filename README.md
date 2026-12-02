@@ -10,3 +10,5 @@ Website and clinic screens for merchlyventures.co.in. Every push to `main` is pu
 | `/doctor` | Doctor app |
 | `/desk` | Front desk |
 | `/forms` | Patient forms (opened from WhatsApp links) |
+
+Updates are published automatically when changes are pushed to `main`.

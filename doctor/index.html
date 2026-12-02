@@ -284,7 +284,7 @@
 <div class="offline" id="offline" hidden>Not connected. The queue may be out of date.</div>
 <header>
   <div class="who"><h1 id="docName">Clinic Queue</h1><span class="room" id="room" hidden></span></div>
-  <div class="meta"><span id="today"></span><span id="clock"></span><button class="sound" id="soundBtn" aria-pressed="false">Sound off</button><button class="sound" id="pushBtn" aria-pressed="false" hidden>Phone alerts off</button><button class="sound" id="lockBtn">Lock</button></div>
+  <div class="meta"><span id="today"></span><span id="clock"></span><button class="sound" id="soundBtn" aria-pressed="false">Sound off</button><button class="sound" id="pushBtn" aria-pressed="false" hidden>Phone alerts off</button><button class="sound" id="lockBtn">Sign out</button></div>
 </header>
 <main>
   <section>
@@ -462,7 +462,8 @@
 
   // ---- api ----
   // Every call goes to the doctor app's server function with this device's key and the PIN sign-in session.
-  let SESSION = null; try { SESSION = sessionStorage.getItem("clinic_doctor_session"); } catch (_) {}
+  // Stays signed in on this device (even after the app is closed) until the doctor taps Sign out.
+  let SESSION = null; try { SESSION = localStorage.getItem("clinic_doctor_session"); } catch (_) {}
   async function api(action, args = {}) {
     const r = await fetch(RECORD_API, { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": KEY }, body: JSON.stringify({ action, args: { ...args, session: SESSION } }) });
     const j = await r.json().catch(() => ({}));
@@ -472,8 +473,7 @@
     return j.result;
   }
 
-  // ---- PIN sign-in, lock and auto-lock ----
-  const IDLE_LOCK_MS = 10 * 60 * 1000;
+  // ---- PIN sign-in and sign-out (no auto-lock: stays signed in until Sign out) ----
   let L = { doctors: [], shared: false, chosen: null, pin: "", confirm: null, error: "", note: "" }, signing = false, lastTouch = Date.now();
   function hideEverything() {
     clearTimeout(pollTimer); pollTimer = null;
@@ -483,7 +483,7 @@
   }
   function lockNow(expired, why) {
     if (SESSION && !expired) { const t = SESSION; fetch(RECORD_API, { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": KEY }, body: JSON.stringify({ action: "doctor_signout", args: { session: t } }) }).catch(() => {}); }
-    SESSION = null; try { sessionStorage.removeItem("clinic_doctor_session"); } catch (_) {}
+    SESSION = null; try { localStorage.removeItem("clinic_doctor_session"); } catch (_) {}
     hideEverything();
     showLock(why || "");
   }
@@ -546,7 +546,7 @@
       const r = await fetch(RECORD_API, { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": KEY }, body: JSON.stringify({ action: "doctor_signin", args: { staff_id: L.chosen.staff_id, pin: L.pin } }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j?.error?.message || "Something went wrong");
-      SESSION = j.result.session; try { sessionStorage.setItem("clinic_doctor_session", SESSION); } catch (_) {}
+      SESSION = j.result.session; try { localStorage.setItem("clinic_doctor_session", SESSION); } catch (_) {}
       L.pin = ""; $("lock").hidden = true; lastTouch = Date.now();
       enableSound(); keepAwake(); poll(); loadAway(); refreshPush();
     } catch (e) { L.pin = ""; L.error = e.message; drawLock(); }
@@ -557,8 +557,6 @@
     if (/^[0-9]$/.test(e.key)) pinKey(e.key); else if (e.key === "Backspace") pinKey("back"); else if (e.key === "Enter") pinKey("ok");
   });
   ["pointerdown", "keydown", "touchstart"].forEach((ev) => document.addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true, capture: true }));
-  setInterval(() => { if (SESSION && $("lock").hidden && Date.now() - lastTouch > IDLE_LOCK_MS) lockNow(false, "Locked after 10 minutes without use."); }, 20000);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && SESSION && Date.now() - lastTouch > IDLE_LOCK_MS) lockNow(false, "Locked after 10 minutes without use."); });
   $("lockBtn").onclick = () => lockNow(false, "");
 
   // ---- ui helpers ----
@@ -1406,7 +1404,7 @@
   setInterval(() => { if (!busy && state && $("sheet").hidden && $("rec").hidden && $("sched").hidden) render(); }, 30000);
 
   $("gateBtn").onclick = () => { $("gate").hidden = true; enableSound(); keepAwake(); };
-  // Start: signed in already in this tab (after a refresh)? Otherwise show the PIN screen.
+  // Start: already signed in on this device? Otherwise show the PIN screen.
   if (SESSION) { gate("Clinic Queue", "Tap to start. This turns on the arrival sound and keeps the screen awake.", "Start"); poll(); refreshPush(); }
   else showLock("");
 })();

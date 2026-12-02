@@ -1645,11 +1645,11 @@
   }
 
   // ---------- Stock ----------
-  const KIND = { purchase: "Arrived", use: "Used", adjust: "Count corrected", expired: "Expired / thrown away", return: "Returned" };
+  const KIND = { purchase: "Arrived", use: "Used", adjust: "Count corrected", expired: "Expired / thrown away", return: "Returned", sale: "Sold", issue: "Given out" };
   const qn = (n) => Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
   function drawStock() {
     const S = data.stock, low = S.items.filter((i) => i.low);
-    $("main").innerHTML = `<div class="page-head"><h2>Stock</h2><p>Doctors record what they use on each treatment, so stock goes down by itself. Add deliveries here, and correct the count after a physical check.</p>
+    $("main").innerHTML = `<div class="page-head"><h2>Stock</h2><p>Doctors record what they use on each treatment, so stock goes down by itself. Add deliveries here, give supplies to staff, and correct the count after a physical check.</p>
         ${S.is_admin ? `<button class="btn quiet" id="stNew" style="margin-left:auto">Add an item</button>` : ""}</div>
       ${low.length ? `<div class="card" style="border-left:6px solid var(--alert);margin-bottom:16px"><strong>Low on stock: ${low.length} item${low.length > 1 ? "s" : ""}</strong>
         <div class="sub" style="margin-top:4px">${low.map((i) => `${esc(i.name)} (${qn(i.qty)} ${esc(i.unit)} left)`).join(" · ")}</div></div>` : ""}
@@ -1658,13 +1658,14 @@
         <td style="white-space:nowrap"><strong style="${i.low ? "color:var(--alert)" : ""}">${qn(i.qty)}</strong> ${esc(i.unit)}${i.low ? ` <span class="tag bad">Low</span>` : ""}
           <div class="sub">Reorder at ${qn(i.reorder_level)}</div></td>
         <td style="white-space:nowrap"><button class="btn small" data-stbuy="${esc(i.item_id)}">Delivery arrived</button>
+          <button class="btn quiet small" data-stissue="${esc(i.item_id)}" ${Number(i.qty) > 0 ? "" : "disabled"}>Give to staff</button>
           <button class="btn quiet small" data-stcount="${esc(i.item_id)}">Correct count</button>
           ${S.is_admin ? `<button class="linkbtn" data-stset="${esc(i.item_id)}">Settings</button>` : ""}</td></tr>`).join("")}</tbody></table>
       <h3 class="subhead" style="margin-top:26px">Recent changes</h3>
       ${S.recent.length ? `<table><thead><tr><th>When</th><th>Item</th><th>Change</th><th>Details</th></tr></thead><tbody>${S.recent.map((m) => `<tr>
         <td style="white-space:nowrap">${esc(m.when)}</td><td>${esc(m.item)}</td>
         <td style="white-space:nowrap;font-weight:600;color:${m.change > 0 ? "var(--ok)" : "var(--ink)"}">${m.change > 0 ? "+" : "−"}${qn(Math.abs(m.change))} ${esc(m.unit)}</td>
-        <td>${esc(KIND[m.kind] || m.kind)}${m.patient ? ` · ${esc(m.patient)}` : ""}${m.by ? ` · ${esc(m.by)}` : ""}${m.note ? `<div class="sub">${esc(m.note)}</div>` : ""}</td></tr>`).join("")}</tbody></table>`
+        <td>${esc(KIND[m.kind] || m.kind)}${m.to ? ` · to ${esc(m.to)}` : ""}${m.patient ? ` · ${esc(m.patient)}` : ""}${m.by ? ` · ${esc(m.by)}` : ""}${m.note ? `<div class="sub">${esc(m.note)}</div>` : ""}</td></tr>`).join("")}</tbody></table>`
         : `<div class="empty">No changes yet.</div>`}`;
     const item = (id) => S.items.find((i) => i.item_id === id);
     const reload = async (r, msg) => { data.stock = r; closeSheet(); toast(msg); drawStock(); };
@@ -1675,6 +1676,15 @@
         <label>Note (optional)<input type="text" id="stN" maxlength="200" placeholder="e.g. supplier invoice number, batch, expiry"></label>
         <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Add to stock</button></div>`,
         () => go({ action: "purchase", item_id: i.item_id, qty: $("stQ").value, note: $("stN").value }, `Added. ${i.name} updated.`)); });
+    document.querySelectorAll("[data-stissue]").forEach((b) => b.onclick = () => { const i = item(b.dataset.stissue);
+      openSheet(`<h3>Give out: ${esc(i.name)}</h3><p>${qn(i.qty)} ${esc(i.unit)} in stock. This takes them off stock and records who has them.</p>
+        <div class="two"><label>To<select id="stTo"><option value="">Choose a person…</option>${(S.staff || []).map((x) => `<option value="${esc(x.staff_id)}">${esc(x.name)}</option>`).join("")}</select></label>
+          <label>How many ${esc(i.unit)}<input type="number" id="stQ" min="0" max="${esc(i.qty)}" step="any" inputmode="decimal" value="1"></label></div>
+        <label>What for (optional)<input type="text" id="stN" maxlength="200" placeholder="e.g. treatment room 2, weekly supplies"></label>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Give out</button></div>`,
+        () => { if (!$("stTo").value) return showErr("Choose who it is for.");
+          const who = $("stTo").selectedOptions[0].textContent;
+          go({ action: "issue", item_id: i.item_id, qty: $("stQ").value, issued_to: $("stTo").value, note: $("stN").value }, `Given to ${who}.`); }); });
     document.querySelectorAll("[data-stcount]").forEach((b) => b.onclick = () => { const i = item(b.dataset.stcount);
       openSheet(`<h3>Correct the count: ${esc(i.name)}</h3><p>The system says ${qn(i.qty)} ${esc(i.unit)}. Enter what you actually counted, or what was thrown away.</p>
         <div class="two"><label>Counted on the shelf<input type="number" id="stQ" min="0" step="any" inputmode="decimal"></label>
@@ -1780,7 +1790,7 @@
       <h3 class="subhead" style="margin-top:26px">Doctor targets</h3><div class="card" id="tgBox"><span class="sub">Loading…</span></div>
       <h3 class="subhead" style="margin-top:26px">More reports</h3>
       <div class="card"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:end">
-        <label style="flex:1;min-width:260px;display:grid;gap:4px;font-size:15px;color:var(--muted)">Report<select id="rlPick" style="font:inherit;font-size:16px;padding:8px 10px;border:2px solid var(--line);border-radius:10px;color:var(--ink)">${REPORTS.map(([k, l]) => `<option value="${k}" ${rl.report === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+        <label style="flex:1;min-width:260px;display:grid;gap:4px;font-size:15px;color:var(--muted)">Report<select id="rlPick" style="font:inherit;font-size:16px;padding:8px 10px;border:2px solid var(--line);border-radius:10px;color:var(--ink)">${REPORT_GROUPS.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(([k, l]) => `<option value="${k}" ${rl.report === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</optgroup>`).join("")}</select></label>
         <button class="btn quiet" id="rlDown">Download Excel file</button></div>
         <p class="sub" style="margin:8px 0 0">Uses the dates and the test-patient setting at the top of this page.</p>
         <div id="rlOut" style="margin-top:12px;overflow-x:auto"></div></div>
@@ -2244,11 +2254,20 @@
   }
 
   // ---------- Report library and targets (admin) ----------
-  const REPORTS = [["appointments_by_day", "Appointments by day"], ["new_vs_returning", "New and returning patients"], ["follow_ups", "Follow-ups due"],
-    ["revenue_by_treatment", "Revenue by treatment (with the period before)"], ["revenue_by_method", "Money received by payment method"], ["revenue_by_doctor", "Treatment value by doctor"],
-    ["patients_gender", "Patients by gender"], ["patients_age", "Patients by age"], ["patients_language", "Patients by language"], ["booking_source", "How bookings were made"],
-    ["feedback", "Patient feedback"], ["dues", "Bills still due"], ["packages", "Packages sold"], ["quotes", "Quotes sent and accepted"], ["stock", "Stock in and out"],
-    ["pharmacy_sales", "Pharmacy sales by product"], ["targets", "Doctor targets by month"]];
+  const REPORT_GROUPS = [
+    ["Appointments", [["appointments_by_day", "Appointments by day"], ["cancellations", "Cancellations and no-shows"], ["repeat_no_shows", "Patients who often miss"],
+      ["booking_source", "How bookings were made"], ["waitlist", "Waitlist"], ["wait_times", "Waiting and consultation times"]]],
+    ["Patients", [["new_vs_returning", "New and returning patients"], ["follow_ups", "Course sessions due"], ["treatment_courses", "Treatment courses: who finished"],
+      ["lapsed_patients", "Patients who haven't come back"], ["top_patients", "Top patients by spend"], ["birthdays", "Patient birthdays"],
+      ["patients_gender", "Patients by gender"], ["patients_age", "Patients by age"], ["patients_language", "Patients by language"], ["feedback", "Patient feedback"]]],
+    ["Money", [["revenue_by_treatment", "Revenue by treatment (with the period before)"], ["revenue_by_method", "Money received by payment method"],
+      ["daily_collections", "Money received each day"], ["gst_summary", "GST summary (for GST returns)"], ["credit_notes", "Credit notes and refunds"],
+      ["discounts", "Discounts given"], ["dues", "Bills still due"], ["packages", "Packages sold"], ["quotes", "Quotes sent and accepted"], ["petty_cash", "Petty cash by category"]]],
+    ["Doctors and team", [["revenue_by_doctor", "Treatment value by doctor"], ["targets", "Doctor targets by month"], ["doctor_workload", "Doctor workload"],
+      ["follow_up_tasks", "Follow-ups by person"], ["alerts", "Alerts raised"]]],
+    ["Stock and pharmacy", [["stock", "Stock in and out"], ["supplies_issued", "Supplies issued to staff"], ["pharmacy_sales", "Pharmacy sales by product"],
+      ["purchases_by_vendor", "Purchase orders by vendor"]]]];
+  const REPORTS = REPORT_GROUPS.flatMap(([, list]) => list);
   const rl = { report: "appointments_by_day", data: null };
   async function loadRl() {
     const [from, to] = rpDates(); if (!$("rlOut")) return;

@@ -327,9 +327,19 @@
   .ed .etools label { display: flex; gap: 6px; align-items: center; font-size: 14px; color: #CFE3DF; }
   .ed .tool { min-height: 42px; border: 1px solid rgba(255,255,255,.3); background: transparent; color: #fff; border-radius: 10px; padding: 4px 12px; font-size: 15px; }
   .ed .tool[aria-pressed="true"] { background: #fff; color: var(--malachite); }
-  .ed .estage { position: relative; overflow: hidden; display: grid; place-items: center; touch-action: none; }
+  .ed .estage { position: relative; overflow: hidden; display: grid; place-items: center; touch-action: none; min-height: 0; }
+  .ed .estage canvas { max-height: calc(100dvh - 260px); }
   .ed canvas { max-width: calc(100% - 24px); max-height: calc(100% - 24px); background: #222; }
   .ed .sel { position: absolute; border: 2px dashed #fff; background: rgba(255,255,255,.12); pointer-events: none; }
+  .ed .eside { display: inline-flex; border: 1px solid rgba(255,255,255,.3); border-radius: 10px; overflow: hidden; }
+  .ed .eside button { min-height: 42px; border: 0; background: transparent; color: #fff; padding: 4px 12px; font: inherit; font-size: 15px; }
+  .ed .eside button[aria-pressed="true"] { background: #fff; color: var(--malachite); }
+  .ed .epick { position: absolute; inset: 0; z-index: 2; background: rgba(13,19,18,.97); display: grid; grid-template-rows: auto 1fr; }
+  .ed .epick .ph { display: flex; gap: 10px; align-items: center; padding: 12px 16px; }
+  .ed .epick .pg { overflow-y: auto; padding: 0 16px 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-content: start; }
+  .ed .epick .pg button { background: #18211F; border: 1px solid rgba(255,255,255,.2); border-radius: 12px; overflow: hidden; color: #fff; text-align: left; padding: 0; font: inherit; cursor: pointer; }
+  .ed .epick .pg img { width: 100%; aspect-ratio: 3/4; object-fit: cover; display: block; background: #222; }
+  .ed .epick .pg div { padding: 6px 8px; font-size: 13px; line-height: 1.3; }
 </style>
 </head>
 <body>
@@ -436,6 +446,9 @@
 <div class="ed" id="ed" hidden role="dialog" aria-modal="true" aria-label="Edit photo">
   <div class="etop"><button class="back" id="edClose">‹ Back</button><strong id="edTitle"></strong><span class="spacer" style="flex:1"></span><span id="edInfo" style="color:#CFE3DF;font-size:14px"></span></div>
   <div class="etools">
+    <button class="tool" id="edCmp">Before and after…</button>
+    <span class="eside" id="edSide" hidden><button data-side="0" aria-pressed="true">Edit before</button><button data-side="1" aria-pressed="false">Edit after</button></span>
+    <button class="tool" id="edSolo" hidden>Back to one photo</button>
     <button class="tool" id="edRot">Rotate</button>
     <button class="tool" data-edm="crop" aria-pressed="false">Crop</button>
     <button class="tool" data-edm="hide" aria-pressed="false">Hide eyes (bar)</button>
@@ -443,8 +456,10 @@
     <label>Brightness<input type="range" id="edBr" min="60" max="160" value="100"></label>
     <label>Contrast<input type="range" id="edCo" min="60" max="160" value="100"></label>
     <button class="tool" id="edUndo">Undo</button><button class="tool" id="edReset">Start again</button>
+    <label><input type="checkbox" id="edWm" checked style="width:20px;height:20px"> Clinic name on downloads</label>
   </div>
-  <div class="estage" id="edStage"><canvas id="edCan"></canvas><div class="sel" id="edSel" hidden></div></div>
+  <div class="estage" id="edStage"><canvas id="edCan"></canvas><div class="sel" id="edSel" hidden></div>
+    <div class="epick" id="edPick" hidden><div class="ph"><button class="back" id="edPickClose">‹ Back</button><strong>Choose the other photo</strong></div><div class="pg" id="edPickGrid"></div></div></div>
   <div class="ebot"><span id="edHint" style="color:#CFE3DF;font-size:14px;flex:1">Choose a tool, then drag across the photo.</span>
     <button class="tool" id="edDown">Download</button><button class="btn" id="edSave">Save as a new photo in the record</button></div>
 </div>
@@ -1762,48 +1777,103 @@
   $("libArea").onchange = () => { LIB.area = $("libArea").value; loadLib(); };
   $("libMkt").onchange = () => { LIB.mkt = $("libMkt").checked; loadLib(); };
 
-  // Editor: the photo is kept as an image plus a list of steps (rotate, crop, hide, blur, light), redrawn each time.
-  const ED = { ph: null, img: null, steps: [], mode: "", br: 100, co: 100, drag: null };
-  async function openEditor(ph) {
-    ED.ph = ph; ED.steps = []; ED.mode = ""; ED.br = 100; ED.co = 100; $("edBr").value = 100; $("edCo").value = 100;
-    $("ed").hidden = false; $("edTitle").textContent = ph.patient; $("edInfo").textContent = [ph.service, ph.area, ph.taken].filter(Boolean).join(" · ");
-    document.querySelectorAll("[data-edm]").forEach((b) => b.setAttribute("aria-pressed", "false"));
-    $("edDown").disabled = !ph.marketing_ok; $("edDown").title = ph.marketing_ok ? "" : "This patient hasn't agreed to marketing use";
-    $("edHint").textContent = ph.marketing_ok ? "Choose a tool, then drag across the photo." : "This patient hasn't agreed to marketing use, so the photo can't be downloaded. You can still save an edited copy in their record.";
-    const c = $("edCan"); c.width = 10; c.height = 10;
-    try {
-      const r = await api("doctor_photo_get", { photo_id: ph.photo_id });
-      ED.img = await new Promise((ok, no) => { const im = new Image(); im.crossOrigin = "anonymous"; im.onload = () => ok(im); im.onerror = () => no(new Error("Couldn't open the photo")); im.src = r.url; });
-      edDraw();
-    } catch (e) { toast(e.message); $("ed").hidden = true; }
+  // Editor: each photo is kept as an image plus a list of steps (rotate, crop, hide, blur, light), redrawn each time.
+  // With two photos of the same patient it makes a side-by-side before-and-after; each side is edited on its own.
+  const ED = { slots: [], cur: 0, mode: "", drag: null, layout: null };
+  const slot = () => ED.slots[ED.cur];
+  async function loadSlot(ph) {
+    const r = await api("doctor_photo_get", { photo_id: ph.photo_id });
+    const img = await new Promise((ok, no) => { const im = new Image(); im.crossOrigin = "anonymous"; im.onload = () => ok(im); im.onerror = () => no(new Error("Couldn't open the photo")); im.src = r.url; });
+    return { ph, img, steps: [], br: 100, co: 100 };
   }
-  // Render all steps onto a canvas at full size.
-  function edRender() {
-    let w = ED.img.naturalWidth, h = ED.img.naturalHeight, src = document.createElement("canvas");
+  const allOk = () => ED.slots.every((x) => x.ph.marketing_ok);
+  function edUi() {
+    const two = ED.slots.length === 2, ph = ED.slots[0].ph;
+    $("edTitle").textContent = ph.patient;
+    $("edInfo").textContent = two ? `Before ${ED.slots[0].ph.taken} · After ${ED.slots[1].ph.taken}` : [ph.service, ph.area, ph.taken].filter(Boolean).join(" · ");
+    $("edSide").hidden = !two; $("edSolo").hidden = !two; $("edCmp").hidden = two;
+    document.querySelectorAll("[data-side]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.side === ED.cur)));
+    $("edBr").value = slot().br; $("edCo").value = slot().co;
+    $("edDown").disabled = !allOk(); $("edDown").title = allOk() ? "" : "This patient hasn't agreed to marketing use";
+    $("edSave").textContent = two ? "Save before-and-after in the record" : "Save as a new photo in the record";
+    edHint();
+  }
+  function edHint() {
+    $("edHint").textContent = !allOk() ? "This patient hasn't agreed to marketing use, so this can't be downloaded. You can still save a copy in their record."
+      : ED.mode ? { crop: "Drag across the part to keep.", hide: "Drag across the eyes to cover them with a black bar.", blur: "Drag across the area to blur." }[ED.mode]
+      : ED.slots.length === 2 ? "Tap a side to edit it, choose a tool, then drag across the photo." : "Choose a tool, then drag across the photo.";
+  }
+  async function openEditor(ph) {
+    ED.mode = ""; ED.cur = 0; ED.slots = [];
+    $("ed").hidden = false; $("edPick").hidden = true; $("edTitle").textContent = ph.patient; $("edInfo").textContent = "";
+    document.querySelectorAll("[data-edm]").forEach((b) => b.setAttribute("aria-pressed", "false"));
+    const c = $("edCan"); c.width = 10; c.height = 10;
+    try { ED.slots = [await loadSlot(ph)]; edUi(); edDraw(); }
+    catch (e) { toast(e.message); $("ed").hidden = true; }
+  }
+  // Render one photo's steps onto a canvas at full size.
+  function renderSlot(S) {
+    let w = S.img.naturalWidth, h = S.img.naturalHeight, src = document.createElement("canvas");
     src.width = w; src.height = h; let g = src.getContext("2d");
-    g.filter = `brightness(${ED.br}%) contrast(${ED.co}%)`; g.drawImage(ED.img, 0, 0); g.filter = "none";
-    for (const st of ED.steps) {
+    g.filter = `brightness(${S.br}%) contrast(${S.co}%)`; g.drawImage(S.img, 0, 0); g.filter = "none";
+    for (const st of S.steps) {
       if (st.t === "rot") { const n = document.createElement("canvas"); n.width = h; n.height = w; const ng = n.getContext("2d"); ng.translate(h, 0); ng.rotate(Math.PI / 2); ng.drawImage(src, 0, 0); src = n; [w, h] = [h, w]; g = ng; }
       const R = st.r ? { x: st.r.x * w, y: st.r.y * h, w: st.r.w * w, h: st.r.h * h } : null;
       if (st.t === "crop") { const n = document.createElement("canvas"); n.width = Math.max(1, R.w); n.height = Math.max(1, R.h); n.getContext("2d").drawImage(src, R.x, R.y, R.w, R.h, 0, 0, R.w, R.h); src = n; w = n.width; h = n.height; }
       if (st.t === "hide") { const cg = src.getContext("2d"); cg.fillStyle = "#000"; cg.fillRect(R.x, R.y, R.w, R.h); }
       if (st.t === "blur") { const cg = src.getContext("2d"), px = Math.max(8, Math.round(Math.min(w, h) / 40));
-        // pixelate: shrink the area and draw it back large, then soften
+        // pixelate: shrink the area and draw it back large
         const t = document.createElement("canvas"); t.width = Math.max(1, Math.round(R.w / px)); t.height = Math.max(1, Math.round(R.h / px));
         t.getContext("2d").drawImage(src, R.x, R.y, R.w, R.h, 0, 0, t.width, t.height);
         cg.save(); cg.imageSmoothingEnabled = false; cg.drawImage(t, 0, 0, t.width, t.height, R.x, R.y, R.w, R.h); cg.restore(); }
     }
     return src;
   }
-  function edDraw() { const out = edRender(), c = $("edCan"); c.width = out.width; c.height = out.height; c.getContext("2d").drawImage(out, 0, 0); }
+  const FONT = (px, wt) => `${wt || 600} ${Math.round(px)}px Mukta, system-ui, sans-serif`;
+  function watermark(c, H) {
+    const name = (LIB.data && LIB.data.clinic) || "", g = c.getContext("2d"); if (!name) return;
+    const fs = Math.max(16, H / 24); g.save(); g.font = FONT(fs, 600); g.textAlign = "right"; g.textBaseline = "bottom";
+    g.shadowColor = "rgba(0,0,0,.55)"; g.shadowBlur = fs / 4; g.fillStyle = "rgba(255,255,255,.78)";
+    g.fillText(name, c.width - fs * 0.7, H - fs * 0.5); g.restore();
+  }
+  // The whole picture: one photo, or two side by side at the same height with Before and After under them.
+  function edRender(withMark) {
+    const outs = ED.slots.map(renderSlot);
+    if (outs.length === 1) {
+      ED.layout = [{ x: 0, y: 0, w: outs[0].width, h: outs[0].height }];
+      if (!withMark) return outs[0];
+      const c = document.createElement("canvas"); c.width = outs[0].width; c.height = outs[0].height; c.getContext("2d").drawImage(outs[0], 0, 0); watermark(c, c.height); return c;
+    }
+    const H = Math.min(1600, Math.max(...outs.map((o) => o.height))), gap = Math.round(H / 60), band = Math.round(H / 9);
+    const ws = outs.map((o) => Math.round(o.width * H / o.height)), c = document.createElement("canvas");
+    c.width = ws[0] + ws[1] + gap; c.height = H + band; const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    ED.layout = [{ x: 0, y: 0, w: ws[0], h: H }, { x: ws[0] + gap, y: 0, w: ws[1], h: H }];
+    outs.forEach((o, i) => { const L = ED.layout[i]; g.drawImage(o, L.x, L.y, L.w, L.h);
+      g.fillStyle = "#1F2A28"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.font = FONT(band * 0.36, 700); g.fillText(i ? "After" : "Before", L.x + L.w / 2, H + band * 0.36);
+      g.font = FONT(band * 0.24, 400); g.fillStyle = "#56635F"; g.fillText(ED.slots[i].ph.taken, L.x + L.w / 2, H + band * 0.72); });
+    if (withMark) watermark(c, H);
+    return c;
+  }
+  function edDraw() { const out = edRender($("edWm").checked && allOk()), c = $("edCan"); c.width = out.width; c.height = out.height; c.getContext("2d").drawImage(out, 0, 0); }
   const edPt = (e) => { const r = $("edCan").getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
-  $("edCan").addEventListener("pointerdown", (e) => { if (!ED.mode) return; e.preventDefault(); $("edCan").setPointerCapture(e.pointerId); ED.drag = { a: edPt(e), b: edPt(e) }; edSel(); });
+  // Which photo a point on the picture falls in.
+  const sideAt = (p) => { const c = $("edCan"); const px = p.x * c.width, py = p.y * c.height;
+    return ED.layout.findIndex((L) => px >= L.x && px <= L.x + L.w && py >= L.y && py <= L.y + L.h); };
+  $("edCan").addEventListener("pointerdown", (e) => {
+    const p = edPt(e);
+    if (ED.slots.length === 2) { const i = sideAt(p); if (i >= 0 && i !== ED.cur) { ED.cur = i; edUi(); } if (i < 0) return; }
+    if (!ED.mode) return; e.preventDefault(); $("edCan").setPointerCapture(e.pointerId); ED.drag = { a: p, b: p }; edSel(); });
   $("edCan").addEventListener("pointermove", (e) => { if (!ED.drag) return; ED.drag.b = edPt(e); edSel(); });
   $("edCan").addEventListener("pointerup", () => {
     if (!ED.drag) return; const { a, b } = ED.drag; ED.drag = null; $("edSel").hidden = true;
-    const r = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
+    // canvas fractions -> fractions of the photo being edited
+    const c = $("edCan"), L = ED.layout[ED.cur], fx = (v) => Math.min(1, Math.max(0, (v * c.width - L.x) / L.w)), fy = (v) => Math.min(1, Math.max(0, (v * c.height - L.y) / L.h));
+    const x1 = fx(Math.min(a.x, b.x)), x2 = fx(Math.max(a.x, b.x)), y1 = fy(Math.min(a.y, b.y)), y2 = fy(Math.max(a.y, b.y));
+    const r = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
     if (r.w < 0.02 || r.h < 0.02) return;
-    ED.steps.push({ t: ED.mode, r }); edDraw();
+    slot().steps.push({ t: ED.mode, r }); edDraw();
   });
   function edSel() {
     const c = $("edCan").getBoundingClientRect(), st = $("edStage").getBoundingClientRect(), { a, b } = ED.drag, s = $("edSel");
@@ -1811,34 +1881,57 @@
     s.style.width = Math.abs(a.x - b.x) * c.width + "px"; s.style.height = Math.abs(a.y - b.y) * c.height + "px";
   }
   document.querySelectorAll("[data-edm]").forEach((b) => b.onclick = () => { ED.mode = ED.mode === b.dataset.edm ? "" : b.dataset.edm;
-    document.querySelectorAll("[data-edm]").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.edm === ED.mode)));
-    $("edHint").textContent = ED.mode ? { crop: "Drag across the part to keep.", hide: "Drag across the eyes to cover them with a black bar.", blur: "Drag across the area to blur." }[ED.mode] : "Choose a tool, then drag across the photo."; });
-  $("edRot").onclick = () => { ED.steps.push({ t: "rot" }); edDraw(); };
-  $("edBr").oninput = () => { ED.br = +$("edBr").value; edDraw(); };
-  $("edCo").oninput = () => { ED.co = +$("edCo").value; edDraw(); };
-  $("edUndo").onclick = () => { ED.steps.pop(); edDraw(); };
-  $("edReset").onclick = () => { ED.steps = []; ED.br = 100; ED.co = 100; $("edBr").value = 100; $("edCo").value = 100; edDraw(); };
-  $("edClose").onclick = () => { $("ed").hidden = true; ED.img = null; };
+    document.querySelectorAll("[data-edm]").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.edm === ED.mode))); edHint(); });
+  document.querySelectorAll("[data-side]").forEach((b) => b.onclick = () => { ED.cur = +b.dataset.side; edUi(); });
+  $("edRot").onclick = () => { slot().steps.push({ t: "rot" }); edDraw(); };
+  $("edBr").oninput = () => { slot().br = +$("edBr").value; edDraw(); };
+  $("edCo").oninput = () => { slot().co = +$("edCo").value; edDraw(); };
+  $("edWm").onchange = edDraw;
+  $("edUndo").onclick = () => { slot().steps.pop(); edDraw(); };
+  $("edReset").onclick = () => { const S = slot(); S.steps = []; S.br = 100; S.co = 100; edUi(); edDraw(); };
+  $("edClose").onclick = () => { $("ed").hidden = true; ED.slots = []; };
+  // Before and after: choose another photo of the same patient; the older one goes on the left.
+  $("edCmp").onclick = async () => {
+    const ph = ED.slots[0].ph; $("edPick").hidden = false; $("edPickGrid").innerHTML = `<div class="sub" style="color:#CFE3DF">Loading…</div>`;
+    try {
+      const r = await api("doctor_photo_library", { q: ph.code || ph.patient });
+      const list = r.photos.filter((x) => x.patient_id === ph.patient_id && x.photo_id !== ph.photo_id);
+      $("edPickGrid").innerHTML = list.length ? list.map((x, i) => `<button data-pk="${i}">${x.thumbnail_url ? `<img src="${esc(x.thumbnail_url)}" alt="" loading="lazy">` : "<img alt=''>"}
+          <div><strong>${esc(x.taken)}</strong><br><span style="color:#CFE3DF">${esc([x.service, x.area, x.angle].filter(Boolean).join(" · "))}</span></div></button>`).join("")
+        : `<div style="color:#CFE3DF">${esc(ph.patient)} has no other photos yet.</div>`;
+      document.querySelectorAll("[data-pk]").forEach((b) => b.onclick = async () => {
+        b.disabled = true;
+        try { const other = await loadSlot(list[+b.dataset.pk]);
+          ED.slots.push(other); ED.slots.sort((p, q) => new Date(p.ph.taken_at) - new Date(q.ph.taken_at));
+          ED.cur = 0; $("edPick").hidden = true; edUi(); edDraw();
+        } catch (e) { toast(e.message); b.disabled = false; }
+      });
+    } catch (e) { if (e.message !== "auth") $("edPickGrid").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  };
+  $("edPickClose").onclick = () => { $("edPick").hidden = true; };
+  $("edSolo").onclick = () => { ED.slots = [ED.slots[ED.cur]]; ED.cur = 0; edUi(); edDraw(); };
   $("edDown").onclick = () => {
-    if (!ED.ph.marketing_ok) return;
-    const out = edRender(), a = document.createElement("a");
-    a.href = out.toDataURL("image/jpeg", 0.9); a.download = `${(ED.ph.service || "photo").replace(/[^\w -]/g, "")} ${ED.ph.taken}.jpg`; document.body.appendChild(a); a.click(); a.remove();
-    api("doctor_photo_get", { photo_id: ED.ph.photo_id }).catch(() => {}); // logged as another view
+    if (!allOk()) return;
+    const two = ED.slots.length === 2, ph = ED.slots[two ? 1 : 0].ph, out = edRender($("edWm").checked), a = document.createElement("a");
+    a.href = out.toDataURL("image/jpeg", 0.9);
+    a.download = `${two ? "Before-and-after " : ""}${(ph.service || "photo").replace(/[^\w -]/g, "")} ${ph.taken}.jpg`; document.body.appendChild(a); a.click(); a.remove();
+    ED.slots.forEach((S) => api("doctor_photo_get", { photo_id: S.ph.photo_id }).catch(() => {})); // logged as another view
   };
   $("edSave").onclick = async () => {
-    const out = edRender(), b = $("edSave"); b.disabled = true; b.textContent = "Saving…";
+    const two = ED.slots.length === 2, ph = ED.slots[two ? 1 : 0].ph, out = edRender(false), b = $("edSave"), label = b.textContent; b.disabled = true; b.textContent = "Saving…";
     try {
-      await api("doctor_photo_add", { patient_id: ED.ph.patient_id, image: toJpeg(out, 2400, 0.88), thumbnail: toJpeg(out, 480, 0.72),
-        area: ED.ph.area || "Other", angle: ED.ph.angle || "", tags: ["edited"], note: `Edited copy of the photo from ${ED.ph.taken}` });
-      toast("Saved as a new photo in the patient's record. The original is kept."); $("ed").hidden = true; loadLib();
+      await api("doctor_photo_add", { patient_id: ph.patient_id, image: toJpeg(out, 2400, 0.88), thumbnail: toJpeg(out, 480, 0.72),
+        area: ph.area || "Other", angle: ph.angle || "", tags: [two ? "before-after" : "edited"],
+        note: two ? `Before and after: ${ED.slots[0].ph.taken} and ${ED.slots[1].ph.taken}` : `Edited copy of the photo from ${ph.taken}` });
+      toast(two ? "Before-and-after saved in the patient's record. The originals are kept." : "Saved as a new photo in the patient's record. The original is kept."); $("ed").hidden = true; loadLib();
     } catch (e) { if (e.message !== "auth") toast(e.message); }
-    b.disabled = false; b.textContent = "Save as a new photo in the record";
+    b.disabled = false; b.textContent = label;
   };
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (!$("inkview").hidden) { $("inkviewClose").click(); return; }
     if (!$("fsheet").hidden) { $("fsNo") && $("fsNo").click(); return; }
-    if (!$("ed").hidden) { $("edClose").click(); return; }
+    if (!$("ed").hidden) { if (!$("edPick").hidden) $("edPick").hidden = true; else $("edClose").click(); return; }
     if (!$("lib").hidden) { $("libClose").click(); return; }
     if (!$("pad").hidden) { closePad(false); return; }
     if (!$("removeSheet").hidden) $("removeSheet").hidden = true;

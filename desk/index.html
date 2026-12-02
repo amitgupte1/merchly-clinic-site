@@ -947,7 +947,7 @@
           ${x.calls_ok ? "" : `<div class="sub" style="color:var(--alert)">Hasn't agreed to phone calls</div>`}</td>
         <td><strong>${esc(x.advised)}</strong>${x.note ? `<div class="sub">For the caller: ${esc(x.note)}</div>` : ""}
           ${x.quote ? `<div class="sub">Quotation ${esc(x.quote.number)} · ${rupees(x.quote.total)}</div>` : `<div class="sub">No quotation</div>`}</td>
-        <td><span class="tag ${st[1]}">${esc(st[0])}</span>${x.booked ? `<div class="sub" style="color:var(--ok)">Has an appointment: ${esc(x.booked)}</div>` : ""}
+        <td><span class="tag ${st[1]}">${esc(st[0])}</span>${x.call_back_on ? ` <span class="tag ${x.call_back_due ? "warn" : ""}">${x.call_back_due ? "Due for a call back" : "Call back " + esc(x.call_back_on)}</span>` : ""}${x.booked ? `<div class="sub" style="color:var(--ok)">Has an appointment: ${esc(x.booked)}</div>` : ""}
           ${lc ? `<div class="sub">${esc(CALL_STATE[lc.status] || lc.status)} ${esc(lc.when)}${lc.seconds ? ` · ${Math.round(lc.seconds / 60) || "<1"} min` : ""}</div>
             ${lc.summary ? `<div class="sub" style="color:var(--ink)">${esc(lc.summary)}</div>` : lc.status === "failed" && lc.error ? `<div class="sub">${esc(lc.error)}</div>` : ""}` : `<div class="sub">Not called yet</div>`}
           <div class="sub">Added ${esc(x.added)}${x.added_by ? ` by ${esc(x.added_by)}` : ""}${x.calls_made ? ` · ${x.calls_made} call${x.calls_made > 1 ? "s" : ""}` : ""}</div></td>

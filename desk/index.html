@@ -1191,15 +1191,15 @@
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     };
     let bill = null;
-    const pickBill = (cb) => { const i = $("pcFile"); i.onchange = async () => { if (!i.files[0]) return;
-      try { bill = await billPhoto(i.files[0]); $("pcPrev2").innerHTML = `<img src="${bill}" alt="Bill photo" style="max-height:140px;border-radius:8px">`; cb && cb(); } catch (e) { showErr(e.message); } }; };
+    const pickBill = (cb) => ["pcFile", "pcCam"].forEach((id) => { const i = $(id); if (!i) return; i.onchange = async () => { if (!i.files[0]) return;
+      try { bill = await billPhoto(i.files[0]); $("pcPrev2").innerHTML = `<img src="${bill}" alt="Bill photo" style="max-height:140px;border-radius:8px"> <span class="sub">Bill photo added</span>`; cb && cb(); } catch (e) { showErr(e.message); } }; });
     $("pcSpend").onclick = () => { bill = null;
       openSheet(`<h3>Record a spend</h3>
         <div class="two"><label>Amount (Rs)<input id="pcAmt" inputmode="decimal" placeholder="e.g. 240"></label>
           <label>For<select id="pcCat"><option value="">Choose…</option>${P.categories.map((c) => `<option>${esc(c)}</option>`).join("")}</select></label></div>
         <label>What was bought<input id="pcDesc" maxlength="300" placeholder="e.g. Tea and biscuits for the waiting room"></label>
         <label>Paid to (optional)<input id="pcTo" maxlength="120" placeholder="e.g. Sharma General Store"></label>
-        <label>Photo of the bill<input type="file" id="pcFile" accept="image/*" capture="environment"></label><div id="pcPrev2"></div>
+        <div style="margin:6px 0 4px;font-weight:600">Photo of the bill</div><div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn quiet small" style="margin:0">Take a photo<input type="file" id="pcCam" accept="image/*" capture="environment" hidden></label><label class="btn quiet small" style="margin:0">Choose a saved photo<input type="file" id="pcFile" accept="image/*" hidden></label></div><div id="pcPrev2" style="margin-top:8px"></div>
         <p class="sub">Spends over ${rupees(P.approval_over)} wait for the admin's OK. Box now: ${rupees(P.balance)}.</p>
         <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`, () => {
           const amt = Number($("pcAmt").value.replace(/[^\d.]/g, ""));
@@ -1235,7 +1235,7 @@
         openSheet(`<h3>Bill photo</h3><img src="${r.image}" alt="Bill photo" style="width:100%;border-radius:10px"><div class="acts"><button class="btn" data-close>Close</button></div>`, null);
       } catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); } });
     document.querySelectorAll("[data-pcaddbill]").forEach((b) => b.onclick = () => { bill = null;
-      openSheet(`<h3>Add the bill photo</h3><label>Photo of the bill<input type="file" id="pcFile" accept="image/*" capture="environment"></label><div id="pcPrev2"></div>
+      openSheet(`<h3>Add the bill photo</h3><div style="margin:6px 0 4px;font-weight:600">Photo of the bill</div><div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn quiet small" style="margin:0">Take a photo<input type="file" id="pcCam" accept="image/*" capture="environment" hidden></label><label class="btn quiet small" style="margin:0">Choose a saved photo<input type="file" id="pcFile" accept="image/*" hidden></label></div><div id="pcPrev2" style="margin-top:8px"></div>
         <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`, () => {
           if (!bill) return showErr("Take a photo of the bill.");
           submit("desk_petty_bill", { id: b.dataset.pcaddbill, receipt: bill }, "Bill photo saved.");

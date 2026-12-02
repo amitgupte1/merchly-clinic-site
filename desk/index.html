@@ -952,6 +952,7 @@
 
   // ---------- Calls to make (follow-up calls by the phone agent) ----------
   const CALLS_API = "https://ywmujwgdqizmoszqvvlu.supabase.co/functions/v1/clinic-calls";
+  const BILL_API = "https://ywmujwgdqizmoszqvvlu.supabase.co/functions/v1/clinic-bill";
   let callsShow = "open";
   const CLS = { to_call: ["To call", "warn"], booked: ["Booked", "good"], not_interested: ["Not interested", ""], removed: ["Removed", ""] };
   const CALL_STATE = { sending: "Starting the call…", sent: "Called", mocked: "Test patient: not really called", failed: "Couldn't call" };
@@ -1111,6 +1112,9 @@
 
   // ---------- Petty cash (a cash box with a fixed float) ----------
   let pettyMonth = "";
+  // The computer camera, when it is on (turned off when the sheet closes).
+  let camStream = null;
+  const stopCam = () => { if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; } };
   const PC_KIND = { spend: "Spent", top_up: "Money added", reversal: "Correction", count: "Cash counted" };
   // Bill photos: shrink on the tablet to a small JPEG before sending.
   function billPhoto(file) {
@@ -1191,15 +1195,64 @@
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     };
     let bill = null;
-    const pickBill = (cb) => ["pcFile", "pcCam"].forEach((id) => { const i = $(id); if (!i) return; i.onchange = async () => { if (!i.files[0]) return;
-      try { bill = await billPhoto(i.files[0]); $("pcPrev2").innerHTML = `<img src="${bill}" alt="Bill photo" style="max-height:140px;border-radius:8px"> <span class="sub">Bill photo added</span>`; cb && cb(); } catch (e) { showErr(e.message); } }; });
+    // Three ways to get the bill photo in: a phone (scan a code), this computer's camera, or a saved file.
+  // On a touch tablet the device's own camera is offered instead of the phone code.
+  const touch = matchMedia("(pointer: coarse)").matches;
+  const billPicker = () => `<div style="margin:6px 0 4px;font-weight:600">Photo of the bill</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${touch ? `<label class="btn small" style="margin:0">Take a photo<input type="file" id="pcCam" accept="image/*" capture="environment" hidden></label>`
+          : `<button type="button" class="btn small" id="pcPhone">Use my phone</button>${navigator.mediaDevices?.getUserMedia ? `<button type="button" class="btn quiet small" id="pcWeb">Use this computer's camera</button>` : ""}`}
+        <label class="btn quiet small" style="margin:0">Choose a saved photo<input type="file" id="pcFile" accept="image/*" hidden></label></div>
+      <div id="pcPrev2" style="margin-top:8px"></div>`;
+  const setBill = (img, cb) => { bill = img; $("pcPrev2").innerHTML = `<img src="${bill}" alt="Bill photo" style="max-height:140px;border-radius:8px"> <span class="sub">Bill photo added</span>`; cb && cb(); };
+  const pickBill = (cb) => {
+    ["pcFile", "pcCam"].forEach((id) => { const i = $(id); if (!i) return; i.onchange = async () => { if (!i.files[0]) return;
+      try { setBill(await billPhoto(i.files[0]), cb); } catch (e) { showErr(e.message); } }; });
+    if ($("pcPhone")) $("pcPhone").onclick = async () => {
+      stopCam();
+      try {
+        const r = await api("desk_petty_upload_start", {});
+        $("pcPrev2").innerHTML = `<div id="pcQr" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px">
+          <img src="${BILL_API}?qr=${esc(r.token)}" alt="Code to scan with your phone" width="150" height="150">
+          <div style="flex:1;min-width:160px"><strong>Scan this with your phone camera</strong><div class="sub">Take the photo on the phone and press Send. It will appear here by itself. The code works once, for ${r.minutes} minutes.</div>
+          <div class="sub" id="pcQrState" style="margin-top:6px;color:var(--malachite)">Waiting for the photo…</div></div></div>`;
+        const until = Date.now() + r.minutes * 60e3;
+        const poll = async () => {
+          if (!$("pcQr")) return;               // sheet closed or another option chosen
+          if (Date.now() > until) { $("pcQrState").textContent = "This code has expired. Press “Use my phone” for a new one."; return; }
+          try { const g = await api("desk_petty_upload_get", { token: r.token });
+            if (g.status === "ready") return setBill(g.image, cb);
+            if (g.status === "expired") { $("pcQrState").textContent = "This code has expired. Press “Use my phone” for a new one."; return; }
+          } catch (_) { /* keep trying */ }
+          setTimeout(poll, 2000);
+        };
+        setTimeout(poll, 2000);
+      } catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); }
+    };
+    if ($("pcWeb")) $("pcWeb").onclick = async () => {
+      stopCam();
+      try { camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 } }, audio: false }); }
+      catch (e) { return showErr(e.name === "NotAllowedError" ? "The browser wasn't allowed to use the camera. Allow it in the address bar, or use your phone." : "No camera found on this computer. Use your phone instead."); }
+      $("pcPrev2").innerHTML = `<div id="pcCamBox"><video id="pcVid" autoplay playsinline muted style="width:100%;max-height:260px;border-radius:10px;background:#000"></video>
+        <p class="sub" style="margin:6px 0">Hold the bill flat and close to the camera, in good light.</p>
+        <div style="display:flex;gap:8px"><button type="button" class="btn small" id="pcSnap">Take the photo</button><button type="button" class="btn quiet small" id="pcCamX">Cancel</button></div></div>`;
+      $("pcVid").srcObject = camStream;
+      $("pcCamX").onclick = () => { stopCam(); $("pcPrev2").innerHTML = ""; };
+      $("pcSnap").onclick = () => {
+        const v = $("pcVid"), k = Math.min(1, 1400 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement("canvas");
+        c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+        c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+        stopCam(); setBill(c.toDataURL("image/jpeg", 0.75), cb);
+      };
+    };
+  };
     $("pcSpend").onclick = () => { bill = null;
       openSheet(`<h3>Record a spend</h3>
         <div class="two"><label>Amount (Rs)<input id="pcAmt" inputmode="decimal" placeholder="e.g. 240"></label>
           <label>For<select id="pcCat"><option value="">Choose…</option>${P.categories.map((c) => `<option>${esc(c)}</option>`).join("")}</select></label></div>
         <label>What was bought<input id="pcDesc" maxlength="300" placeholder="e.g. Tea and biscuits for the waiting room"></label>
         <label>Paid to (optional)<input id="pcTo" maxlength="120" placeholder="e.g. Sharma General Store"></label>
-        <div style="margin:6px 0 4px;font-weight:600">Photo of the bill</div><div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn quiet small" style="margin:0">Take a photo<input type="file" id="pcCam" accept="image/*" capture="environment" hidden></label><label class="btn quiet small" style="margin:0">Choose a saved photo<input type="file" id="pcFile" accept="image/*" hidden></label></div><div id="pcPrev2" style="margin-top:8px"></div>
+        ${billPicker()}
         <p class="sub">Spends over ${rupees(P.approval_over)} wait for the admin's OK. Box now: ${rupees(P.balance)}.</p>
         <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`, () => {
           const amt = Number($("pcAmt").value.replace(/[^\d.]/g, ""));
@@ -1235,7 +1288,7 @@
         openSheet(`<h3>Bill photo</h3><img src="${r.image}" alt="Bill photo" style="width:100%;border-radius:10px"><div class="acts"><button class="btn" data-close>Close</button></div>`, null);
       } catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); } });
     document.querySelectorAll("[data-pcaddbill]").forEach((b) => b.onclick = () => { bill = null;
-      openSheet(`<h3>Add the bill photo</h3><div style="margin:6px 0 4px;font-weight:600">Photo of the bill</div><div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn quiet small" style="margin:0">Take a photo<input type="file" id="pcCam" accept="image/*" capture="environment" hidden></label><label class="btn quiet small" style="margin:0">Choose a saved photo<input type="file" id="pcFile" accept="image/*" hidden></label></div><div id="pcPrev2" style="margin-top:8px"></div>
+      openSheet(`<h3>Add the bill photo</h3>${billPicker()}
         <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`, () => {
           if (!bill) return showErr("Take a photo of the bill.");
           submit("desk_petty_bill", { id: b.dataset.pcaddbill, receipt: bill }, "Bill photo saved.");
@@ -1520,7 +1573,7 @@
     if ($("fGo")) $("fGo").onclick = onGo;
     const f = $("sheetBox").querySelector("input:not([type=checkbox]), textarea"); if (f) f.focus();
   }
-  function closeSheet() { $("sheet").hidden = true; $("sheetBox").innerHTML = ""; }
+  function closeSheet() { stopCam(); $("sheet").hidden = true; $("sheetBox").innerHTML = ""; }
   function showErr(m) { if ($("fErr")) { $("fErr").textContent = m; $("fErr").hidden = false; } }
   async function submit(action, args, msg) {
     const go = $("fGo"); if (go) go.disabled = true;

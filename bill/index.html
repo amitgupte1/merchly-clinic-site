@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Send a bill photo</title>
+<style>
+  :root { --navy: #0F1B2D; --gold: #C9A55C; --ivory: #F7F3EA; --ink: #18222F; --muted: #5E6878; --alert: #B23E2C; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--navy); color: var(--ivory);
+         display: grid; place-items: center; padding: 24px; }
+  main { width: 100%; max-width: 420px; text-align: center; }
+  .mark { width: 56px; height: 56px; margin: 0 auto 12px; background: url("/lotus.svg") center / contain no-repeat; }
+  h1 { font-size: 22px; margin: 0 0 6px; font-weight: 600; }
+  p { color: #CDBF9E; margin: 0 0 18px; line-height: 1.45; }
+  .btn { display: block; width: 100%; padding: 16px; border-radius: 14px; font-size: 18px; font-weight: 600; border: 0; margin: 10px 0; cursor: pointer; }
+  .gold { background: var(--gold); color: var(--navy); }
+  .ghost { background: transparent; color: var(--ivory); border: 1px solid rgba(201,165,92,.5); }
+  img { max-width: 100%; max-height: 50vh; border-radius: 12px; margin: 6px 0 4px; }
+  .err { background: #FFE3DD; color: var(--alert); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+  .done { font-size: 46px; color: var(--gold); margin: 8px 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="mark" aria-hidden="true"></div>
+  <div id="box"><p>Checking the code…</p></div>
+</main>
+<script>
+  const API = "https://ywmujwgdqizmoszqvvlu.supabase.co/functions/v1/clinic-bill";
+  const token = new URLSearchParams(location.hash.slice(1)).get("t") || "";
+  history.replaceState(null, "", location.pathname);
+  const box = document.getElementById("box");
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  async function call(action, extra) {
+    const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, token, ...extra }) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) throw new Error(j.error?.message || "Something went wrong. Try again.");
+    return j.result;
+  }
+  function shrink(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        let q = 0.72, out = c.toDataURL("image/jpeg", q);
+        while (out.length > 900000 && q > 0.3) { q -= 0.1; out = c.toDataURL("image/jpeg", q); }
+        out.length > 900000 ? reject(new Error("That photo is too large. Try again.")) : resolve(out);
+      };
+      img.onerror = () => reject(new Error("That file isn't a photo."));
+      img.src = url;
+    });
+  }
+  function ready(clinic, mins) {
+    box.innerHTML = `<h1>Send a bill photo</h1><p>${esc(clinic)} front desk. Take a clear photo of the whole bill. This code works for ${mins} more minute${mins === 1 ? "" : "s"}.</p>
+      <label class="btn gold">Take a photo<input type="file" id="cam" accept="image/*" capture="environment" hidden></label>
+      <label class="btn ghost">Choose a saved photo<input type="file" id="pick" accept="image/*" hidden></label>
+      <div id="prev"></div><div class="err" id="err" hidden></div>`;
+    let photo = null;
+    for (const id of ["cam", "pick"]) document.getElementById(id).onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        photo = await shrink(f);
+        document.getElementById("prev").innerHTML = `<img src="${photo}" alt="Your bill photo"><button class="btn gold" id="send">Send to the desk</button>`;
+        document.getElementById("send").onclick = send;
+      } catch (er) { showErr(er.message); }
+    };
+    async function send() {
+      const b = document.getElementById("send"); b.disabled = true; b.textContent = "Sending…";
+      try { await call("put", { image: photo });
+        box.innerHTML = `<div class="done">✓</div><h1>Sent</h1><p>The photo is on the desk computer now. You can close this page.</p>`;
+      } catch (er) { showErr(er.message); b.disabled = false; b.textContent = "Send to the desk"; }
+    }
+  }
+  function showErr(m) { const e = document.getElementById("err"); if (e) { e.textContent = m; e.hidden = false; } }
+  (async () => {
+    if (!/^[0-9a-f]{36}$/.test(token)) { box.innerHTML = `<h1>This code isn't complete</h1><p>Scan the code on the desk computer again.</p>`; return; }
+    try { const r = await call("check");
+      if (!r.ok) { box.innerHTML = `<h1>This code has expired</h1><p>It may already have been used. Make a new one on the desk computer and scan it again.</p>`; return; }
+      ready(r.clinic, r.minutes_left);
+    } catch (e) { box.innerHTML = `<h1>Couldn't reach the clinic</h1><p>${esc(e.message)}</p>`; }
+  })();
+</script>
+</body>
+</html>

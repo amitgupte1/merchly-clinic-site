@@ -11,3 +11,7 @@
   Cache-Control: no-cache
   X-Robots-Tag: noindex
   Referrer-Policy: no-referrer
+/bill/*
+  Cache-Control: no-cache
+  X-Robots-Tag: noindex
+  Referrer-Policy: no-referrer

@@ -1,0 +1,16 @@
+{
+  "name": "Clinic Queue",
+  "short_name": "Queue",
+  "description": "Today's patient queue for the doctor: arrivals, call in, finish.",
+  "start_url": "/doctor/",
+  "scope": "/doctor/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F6F8F7",
+  "theme_color": "#0E4A45",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Waiting room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --porcelain: #F6F8F7; --malachite: #0E4A45; --malachite-2: #13615A; --blush: #EBCFC6;
+    --ink: #1B2422; --muted: #5B6B67; --mint: #BFE0D9;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--malachite); color: #fff; cursor: none; }
+  body { font-family: "Mukta", system-ui, sans-serif; }
+  .wrap { display: grid; grid-template-columns: 1fr 30vw; height: 100vh; }
+  .media { position: relative; background: #0A2F2C; }
+  .media iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .idle-art { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 6vw; }
+  .idle-art h1 { font-size: 5.2vw; line-height: 1.05; margin: 0; font-weight: 800; letter-spacing: -0.02em; color: var(--blush); }
+  .idle-art p { font-size: 1.8vw; color: var(--mint); margin: 1.4vw 0 0; }
+
+  aside { display: grid; grid-template-rows: auto 1fr 1fr auto; background: var(--porcelain); color: var(--ink); }
+  .head { padding: 2vh 2vw 1vh; display: flex; justify-content: space-between; align-items: baseline; }
+  .head .name { font-weight: 800; font-size: 1.5vw; color: var(--malachite); }
+  .head .clock { font-size: 1.6vw; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .doc { padding: 1.6vh 2vw; display: flex; flex-direction: column; justify-content: center; border-top: 2px solid #DCE5E2; }
+  .doc .who { font-size: 1.7vw; font-weight: 600; }
+  .doc .room { display: inline-block; margin-left: .5vw; background: var(--malachite); color: #fff; border-radius: 8px; padding: 0 .7vw; font-size: 1.4vw; vertical-align: .15vw; }
+  .doc .now-l { font-size: 1.25vw; color: var(--muted); margin-top: .6vh; }
+  .doc .now { font-size: 8.4vw; line-height: .95; font-weight: 800; color: var(--malachite); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .doc .now.none { color: #B5C2BE; }
+  .doc .next { display: flex; gap: .7vw; margin-top: 1.2vh; align-items: center; flex-wrap: wrap; font-size: 1.2vw; color: var(--muted); }
+  .doc .next b { background: var(--blush); color: var(--malachite); border-radius: 999px; padding: .2vh .9vw; font-size: 1.6vw; font-variant-numeric: tabular-nums; }
+  .foot { padding: 1.4vh 2vw 2vh; font-size: 1.15vw; color: var(--muted); border-top: 2px solid #DCE5E2; }
+
+  .call { position: fixed; inset: 0; background: var(--blush); color: var(--malachite); display: grid; place-items: center; text-align: center; z-index: 5; }
+  .call .lbl { font-size: 3vw; font-weight: 600; }
+  .call .tok { font-size: 26vw; line-height: .9; font-weight: 800; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+  .call .callroom { font-size: 6vw; font-weight: 800; line-height: 1.1; margin-top: 1vw; }
+  .call .to { font-size: 3.4vw; font-weight: 600; }
+  @media (prefers-reduced-motion: no-preference) {
+    .call:not([hidden]) .tok { animation: pop .8s cubic-bezier(.2,.8,.2,1) both; }
+    @keyframes pop { from { transform: scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
+  }
+  .start { position: fixed; inset: 0; background: rgba(14,74,69,.92); display: grid; place-items: center; z-index: 6; cursor: pointer; text-align: center; }
+  .start div { font-size: 2.6vw; font-weight: 600; }
+  .start small { display: block; font-size: 1.4vw; color: var(--mint); margin-top: 1vw; font-weight: 400; }
+  .offline { position: fixed; left: 1.4vw; bottom: 1.4vw; background: #B23E2C; color: #fff; padding: .6vw 1.2vw; border-radius: 10px; font-size: 1.2vw; z-index: 4; }
+  .setup { position: fixed; inset: 0; display: grid; place-items: center; background: var(--malachite); text-align: center; z-index: 7; font-size: 2.4vw; padding: 6vw; }
+  [hidden] { display: none !important; }
+
+  /* ---- Navy and gold theme (matches the clinic website) ---- */
+  :root { --porcelain: #172538; --malachite: #C9A55C; --malachite-2: #E4CFA0; --blush: #E9D8AE; --ink: #F1ECE2; --muted: #A3ADBD; --mint: #A3ADBD; }
+  html, body { background: #0F1B2D; }
+  .media { background: #0B1524; }
+  .idle-art h1 { color: var(--blush); font-weight: 500; letter-spacing: .06em; }
+  .idle-art h1::before { content: ""; display: block; width: 7vw; height: 7vw; margin: 0 auto 2vw; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='none' stroke='%23C9A55C' stroke-width='1.5' stroke-linejoin='round'><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(0.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(45.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(90.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(135.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(180.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(225.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(270.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(315.0 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(22.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(67.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(112.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(157.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(202.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(247.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(292.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(337.5 32 32)'/><circle cx='32' cy='32' r='6.5'/><circle cx='32' cy='32' r='2' fill='%23C9A55C' stroke='none'/></svg>") center / contain no-repeat; }
+  .head .name { color: #fff; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; font-size: 1.3vw; display: flex; align-items: center; gap: .7vw; }
+  .head .name::before { content: ""; width: 2.2vw; height: 2.2vw; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='none' stroke='%23C9A55C' stroke-width='1.5' stroke-linejoin='round'><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(0.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(45.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(90.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(135.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(180.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(225.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(270.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(315.0 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(22.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(67.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(112.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(157.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(202.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(247.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(292.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(337.5 32 32)'/><circle cx='32' cy='32' r='6.5'/><circle cx='32' cy='32' r='2' fill='%23C9A55C' stroke='none'/></svg>") center / contain no-repeat; }
+  .doc, .foot { border-top-color: rgba(201,165,92,.25); }
+  .doc .room { background: var(--malachite); color: #0F1B2D; }
+  .doc .now.none { color: #46566F; font-size: 2.4vw; line-height: 1.3; margin-top: 1vh; letter-spacing: 0; }
+  .doc .next b { background: #22324A; color: var(--malachite-2); }
+  .call { background: #0F1B2D; color: var(--malachite); }
+  .call .lbl, .call .to { color: #F1ECE2; }
+  .start { background: rgba(15,27,45,.94); }
+  .setup { background: #0F1B2D; }
+
+  /* ---- Fit any screen: portrait TVs, tablets and phones stack the token panel above the welcome area ---- */
+  @media (orientation: portrait) {
+    .wrap { grid-template-columns: 1fr; grid-template-rows: 1fr 30vh; }
+    aside { grid-row: 1; }
+    .media { grid-row: 2; }
+    .head .name { font-size: 3.6vw; gap: 2vw; } .head .name::before { width: 6vw; height: 6vw; }
+    .head .clock { font-size: 4vw; }
+    .head, .doc, .foot { padding-left: 5vw; padding-right: 5vw; }
+    .doc .who { font-size: 4.6vw; } .doc .room { font-size: 3.6vw; padding: 0 1.8vw; margin-left: 1.5vw; }
+    .doc .now-l { font-size: 3.4vw; } .doc .now { font-size: 20vw; } .doc .now.none { font-size: 5.6vw; }
+    .doc .next { font-size: 3.2vw; gap: 2vw; } .doc .next b { font-size: 4.2vw; padding: .3vh 2.4vw; }
+    .foot { font-size: 3vw; }
+    .idle-art h1 { font-size: 7vw; } .idle-art h1::before { width: 10vw; height: 10vw; margin-bottom: 2vh; }
+    .idle-art p { font-size: 3vw; }
+    .call .lbl { font-size: 6vw; } .call .tok { font-size: 30vw; } .call .callroom { font-size: 10vw; } .call .to { font-size: 6vw; }
+    .start div { font-size: 5vw; } .start small { font-size: 3.4vw; }
+    .setup { font-size: 5vw; } .offline { font-size: 3.4vw; padding: 1.4vw 3vw; }
+  }
+  /* Short landscape screens (phones turned sideways): keep the welcome area, give the panel a little more room */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .wrap { grid-template-columns: 1fr 42vw; }
+    .head .name { font-size: 1.9vw; } .head .clock { font-size: 2.2vw; }
+    .doc .who { font-size: 2.4vw; } .doc .room { font-size: 1.9vw; } .doc .now-l { font-size: 1.8vw; }
+    .doc { padding-top: .6vh; padding-bottom: .6vh; } .head { padding-top: 1vh; padding-bottom: .4vh; }
+    .doc .now { font-size: 7vw; } .doc .now.none { font-size: 2.6vw; } .doc .next { font-size: 1.8vw; margin-top: .4vh; } .doc .next b { font-size: 2.2vw; }
+    .foot { font-size: 1.5vw; padding-top: .6vh; padding-bottom: .8vh; }
+  }
+  .head .clock { white-space: nowrap; } .head { gap: 3vw; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="media" id="media"><div class="idle-art" id="idleArt"><div><h1 id="artName"></h1><p>Please take a seat. Your token will appear on this screen.<br>कृपया बैठें। आपका टोकन इस स्क्रीन पर दिखेगा।</p></div></div></section>
+  <aside>
+    <div class="head"><span class="name" id="clinicName"></span><span class="clock" id="clock"></span></div>
+    <div class="doc" id="doc0"></div>
+    <div class="doc" id="doc1"></div>
+    <div class="foot">Your token number is on the check-in screen and on WhatsApp.</div>
+  </aside>
+</div>
+<div class="call" id="call" hidden><div><div class="lbl">Token · टोकन</div><div class="tok" id="callTok"></div><div class="callroom" id="callRoom"></div><div class="to" id="callTo"></div></div></div>
+<div class="start" id="start" hidden><div>Tap once to turn on announcements<small>Needed once each time the TV browser starts</small></div></div>
+<div class="offline" id="offline" hidden>Not connected. Tokens may be out of date.</div>
+<div class="setup" id="setup" hidden>This screen isn't set up yet. Open it with the setup link from the clinic team.</div>
+
+<script>
+(() => {
+  const API = "https://ywmujwgdqizmoszqvvlu.supabase.co/functions/v1/clinic-api/kiosk";
+  const POLL_MS = 4000, CALL_MS = 9000;
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("setup")) { try { localStorage.setItem("clinic_tv_key", h.get("setup")); } catch (_) {} history.replaceState(null, "", location.pathname); }
+  let KEY = null; try { KEY = localStorage.getItem("clinic_tv_key"); } catch (_) {}
+  if (!KEY) { $("setup").hidden = false; return; }
+
+  // ---- sound: browsers need one tap before audio/speech can play ----
+  let audio = null;
+  const needTap = () => { $("start").hidden = false; };
+  $("start").onclick = () => { audio = new (window.AudioContext || window.webkitAudioContext)(); $("start").hidden = true; speak(" "); };
+  needTap();
+  function chime() {
+    if (!audio) return;
+    const t0 = audio.currentTime;
+    [[659.25, 0], [880, .28]].forEach(([f, d]) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = "sine"; o.frequency.value = f; o.connect(g); g.connect(audio.destination);
+      g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.35, t0 + d + .03); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 1.1);
+      o.start(t0 + d); o.stop(t0 + d + 1.2);
+    });
+  }
+  function speak(text, lang = "en-IN") {
+    if (!("speechSynthesis" in window)) return;
+    const u = new SpeechSynthesisUtterance(text); u.lang = lang; u.rate = .9;
+    const v = speechSynthesis.getVoices().find((x) => x.lang === lang) || speechSynthesis.getVoices().find((x) => x.lang.startsWith(lang.slice(0, 2)));
+    if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  }
+  const spokenToken = (tok) => String(tok).replace("-", " ").replace(/0(\d)/, "$1").split(" ").join(", ");
+
+  // ---- clock ----
+  const tick = () => { $("clock").textContent = new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }); };
+  tick(); setInterval(tick, 15000);
+
+  // ---- video ----
+  let playlist = undefined;
+  function setMedia(url) {
+    if (url === playlist) return; playlist = url;
+    $("media").querySelectorAll("iframe").forEach((f) => f.remove());
+    $("idleArt").hidden = false;
+    if (!url) return;
+    let src = null;
+    try {
+      const u = new URL(url);
+      const list = u.searchParams.get("list");
+      const vid = u.hostname.includes("youtu.be") ? u.pathname.slice(1) : u.searchParams.get("v") || (u.pathname.startsWith("/embed/") ? u.pathname.split("/")[2] : null);
+      const base = "https://www.youtube-nocookie.com/embed/";
+      const q = "autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&playsinline=1&loop=1";
+      if (list) src = `${base}videoseries?list=${encodeURIComponent(list)}&${q}`;
+      else if (vid) src = `${base}${encodeURIComponent(vid)}?${q}&playlist=${encodeURIComponent(vid)}`;
+    } catch (_) {}
+    if (!src) return;
+    const f = document.createElement("iframe");
+    f.src = src; f.allow = "autoplay; encrypted-media"; f.referrerPolicy = "strict-origin-when-cross-origin"; f.title = "Clinic videos";
+    $("media").appendChild(f); $("idleArt").hidden = true;
+  }
+
+  // ---- board ----
+  const lastServing = {};
+  let first = true, queue = [], showing = false;
+  function renderDoc(el, d) {
+    if (!d) { el.innerHTML = ""; return; }
+    const next = (d.next || []).slice(0, 3);
+    el.innerHTML = `<div class="who">${esc(d.doctor)}${d.room ? ` <span class="room">${esc(d.room)}</span>` : ""}</div><div class="now-l">Now seeing · अभी</div>
+      ${d.now_serving ? `<div class="now">${esc(d.now_serving)}</div>` : `<div class="now none">No one called yet</div>`}
+      <div class="next">${next.length ? `Next: ${next.map((n) => `<b>${esc(typeof n === "string" ? n : n.token ?? n.token_number ?? "")}</b>`).join("")}` : d.waiting ? `${esc(d.waiting)} waiting` : ""}</div>`;
+  }
+  function announce(tok, doctor, room) { queue.push({ tok, doctor, room }); if (!showing) playNext(); }
+  function playNext() {
+    const c = queue.shift(); if (!c) { showing = false; $("call").hidden = true; return; }
+    showing = true;
+    $("callTok").textContent = c.tok;
+    $("callRoom").textContent = c.room || ""; $("callRoom").hidden = !c.room;
+    $("callTo").textContent = c.room ? `${c.doctor}` : `Please go to ${c.doctor}`;
+    $("call").hidden = false;
+    chime();
+    setTimeout(() => { const roomHi = c.room ? c.room.replace(/^room\s*/i, "कमरा नंबर ") : "";
+      if (c.room) { speak(`Token ${spokenToken(c.tok)}. Please go to ${c.room}, ${c.doctor}.`); speak(`टोकन ${spokenToken(c.tok)}, कृपया ${roomHi} में जाएँ।`, "hi-IN"); }
+      else { speak(`Token ${spokenToken(c.tok)}. Please go to ${c.doctor}.`); speak(`टोकन ${spokenToken(c.tok)}, कृपया ${c.doctor} के पास जाएँ।`, "hi-IN"); } }, 900);
+    setTimeout(playNext, CALL_MS);
+  }
+  async function poll() {
+    try {
+      const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": KEY }, body: JSON.stringify({ action: "display_board" }) });
+      if (r.status === 401 || r.status === 403) { $("setup").hidden = false; return; }
+      const j = await r.json(); if (!j.ok) throw new Error();
+      const b = j.result;
+      $("offline").hidden = true;
+      $("clinicName").textContent = b.clinic_name || ""; $("artName").textContent = b.clinic_name || "";
+      setMedia(b.playlist_url || null);
+      const docs = b.doctors || [];
+      renderDoc($("doc0"), docs[0]); renderDoc($("doc1"), docs[1]);
+      $("doc1").hidden = !docs[1];
+      for (const d of docs) {
+        const key = d.prefix || d.doctor;
+        const sig = `${d.now_serving}|${d.called_at}`;
+        if (!first && d.now_serving && lastServing[key] !== sig) announce(d.now_serving, d.doctor, d.room);
+        lastServing[key] = sig;
+      }
+      first = false;
+    } catch (_) { $("offline").hidden = false; }
+    setTimeout(poll, POLL_MS);
+  }
+  poll();
+  // Reload once a night so the page picks up updates and clears memory.
+  setInterval(() => { const n = new Date(); if (n.getHours() === 3 && n.getMinutes() < 2 && !showing) location.reload(); }, 60000);
+})();
+</script>
+</body>
+</html>

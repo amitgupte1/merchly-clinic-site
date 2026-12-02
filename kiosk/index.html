@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Reception check-in</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --porcelain: #F6F8F7;
+    --malachite: #0E4A45;
+    --malachite-2: #13615A;
+    --blush: #EBCFC6;
+    --blush-2: #F5E4DE;
+    --ink: #1B2422;
+    --muted: #5B6B67;
+    --line: #D6DFDC;
+    --ok: #2E7A57;
+    --alert: #B23E2C;
+    --radius-sm: 10px;
+    --radius-lg: 22px;
+    --tap: 76px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: "Mukta", "Noto Sans Devanagari", system-ui, sans-serif;
+    background: var(--porcelain); color: var(--ink);
+    font-size: 22px; line-height: 1.45;
+    user-select: none; -webkit-user-select: none; overscroll-behavior: none;
+  }
+  input, textarea, select, button { font: inherit; color: inherit; }
+  input, textarea { user-select: text; -webkit-user-select: text; }
+
+  .app { min-height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+  header.bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 20px clamp(20px, 4vw, 48px);
+  }
+  .clinic { font-weight: 800; font-size: 24px; color: var(--malachite); letter-spacing: -0.01em; }
+  .langs { display: flex; gap: 6px; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
+  .langs button {
+    border: 0; background: transparent; border-radius: 999px; padding: 6px 16px; min-height: 48px; font-size: 19px; cursor: pointer;
+  }
+  .langs button[aria-pressed="true"] { background: var(--malachite); color: #fff; }
+
+  main { padding: 8px clamp(20px, 4vw, 48px) 32px; display: flex; justify-content: center; }
+  .stage { width: 100%; max-width: 760px; }
+  h1 { font-size: clamp(38px, 5.4vw, 56px); line-height: 1.08; margin: 12px 0 14px; font-weight: 800; letter-spacing: -0.02em; }
+  h2 { font-size: 30px; line-height: 1.2; margin: 0 0 10px; font-weight: 800; }
+  p.lead { font-size: 24px; color: var(--muted); margin: 0 0 28px; max-width: 34ch; }
+  .muted { color: var(--muted); }
+
+  .btn {
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    width: 100%; min-height: var(--tap); padding: 14px 24px; border-radius: var(--radius-sm);
+    border: 2px solid var(--malachite); background: var(--malachite); color: #fff;
+    font-size: 26px; font-weight: 600; cursor: pointer;
+  }
+  .btn:active { transform: translateY(1px); background: var(--malachite-2); }
+  .btn[disabled] { opacity: .45; }
+  .btn.quiet { background: #fff; color: var(--malachite); }
+  .btn.link { background: transparent; border-color: transparent; color: var(--malachite); text-decoration: underline; text-underline-offset: 5px; min-height: 60px; font-weight: 500; }
+  .btn-row { display: grid; gap: 14px; margin-top: 18px; }
+  .btn-row.two { grid-template-columns: 1fr 1fr; }
+  :focus-visible { outline: 4px solid #6FB5AC; outline-offset: 3px; }
+
+  .home-primary { min-height: 132px; font-size: 34px; border-radius: var(--radius-lg); justify-content: space-between; padding: 0 34px; }
+  .home-primary small { font-size: 20px; font-weight: 500; opacity: .85; display: block; }
+  .home-primary .lbl { text-align: left; line-height: 1.15; }
+
+  .phone-display {
+    display: flex; align-items: baseline; gap: 14px; padding: 18px 22px; border: 2px solid var(--line); border-radius: var(--radius-sm);
+    background: #fff; font-size: 44px; font-weight: 600; letter-spacing: .06em; min-height: 92px; font-variant-numeric: tabular-nums;
+  }
+  .phone-display .cc { color: var(--muted); font-weight: 500; }
+  .phone-display .ph { color: #A9B6B2; }
+  .otp-boxes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  .otp-boxes span {
+    display: grid; place-items: center; height: 88px; border: 2px solid var(--line); border-radius: var(--radius-sm); background: #fff;
+    font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums;
+  }
+  .otp-boxes span.on { border-color: var(--malachite); }
+  .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 20px; }
+  .keypad button {
+    min-height: 84px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: #fff; font-size: 38px; font-weight: 600; cursor: pointer;
+  }
+  .keypad button:active { background: var(--blush-2); }
+  .keypad button.fn { font-size: 22px; color: var(--muted); }
+
+  .notice { border-radius: var(--radius-sm); padding: 14px 18px; margin: 14px 0; font-size: 21px; }
+  .notice.err { background: #FBE9E6; color: var(--alert); }
+  .notice.ok { background: #E6F2EC; color: var(--ok); }
+  .notice.info { background: #fff; border: 1px solid var(--line); color: var(--muted); }
+
+  .list { display: grid; gap: 12px; margin: 10px 0 22px; }
+  .item { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 18px 20px; display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; }
+  .item .time { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .item .what { color: var(--muted); font-size: 20px; }
+  .item .btn { width: auto; min-width: 190px; font-size: 22px; }
+  .pill { display: inline-block; border-radius: 999px; padding: 4px 14px; font-size: 18px; background: #E6F2EC; color: var(--ok); font-weight: 600; }
+  .section-title { font-size: 22px; font-weight: 600; margin: 26px 0 6px; }
+
+  label.field { display: grid; gap: 6px; margin-bottom: 18px; font-size: 20px; font-weight: 500; }
+  label.field input, label.field select, label.field textarea {
+    min-height: 64px; padding: 10px 16px; border: 2px solid var(--line); border-radius: var(--radius-sm); background: #fff; font-size: 24px; width: 100%;
+  }
+  label.field textarea { min-height: 120px; resize: none; }
+  .check { display: grid; grid-template-columns: 40px 1fr; gap: 14px; align-items: start; padding: 16px 18px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); margin-bottom: 12px; cursor: pointer; }
+  .check input { width: 34px; height: 34px; margin: 2px 0 0; accent-color: var(--malachite); }
+  .check .req { color: var(--muted); font-size: 18px; display: block; }
+  .seg { display: grid; grid-auto-flow: column; gap: 8px; }
+  .seg button { min-height: 60px; border: 2px solid var(--line); background: #fff; border-radius: var(--radius-sm); font-size: 21px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { border-color: var(--malachite); background: var(--malachite); color: #fff; }
+
+  .form-body { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 20px; max-height: 38vh; overflow: auto; white-space: pre-wrap; font-size: 21px; margin-bottom: 18px; }
+
+  /* The ticket: the one memorable element */
+  .ticket {
+    position: relative; background: var(--blush); border-radius: var(--radius-lg); padding: 34px 34px 28px; margin: 6px 0 22px;
+    overflow: hidden;
+  }
+  .ticket::before, .ticket::after {
+    content: ""; position: absolute; top: 62%; width: 36px; height: 36px; border-radius: 50%; background: var(--porcelain);
+  }
+  .ticket::before { left: -18px; } .ticket::after { right: -18px; }
+  .ticket .perf { position: absolute; left: 30px; right: 30px; top: calc(62% + 17px); border-top: 3px dotted rgba(14,74,69,.35); }
+  .ticket .t-label { font-size: 22px; color: var(--malachite); font-weight: 600; }
+  .ticket .t-num { font-size: clamp(110px, 18vw, 168px); line-height: .95; font-weight: 800; color: var(--malachite); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .ticket .t-doc { font-size: 24px; margin-top: 6px; }
+  .ticket .t-meta { display: flex; gap: 28px; margin-top: 46px; font-size: 21px; }
+  .ticket .t-meta b { display: block; font-size: 34px; line-height: 1.1; }
+  @media (prefers-reduced-motion: no-preference) {
+    .ticket.reveal { animation: print .7s cubic-bezier(.2,.8,.2,1) both; }
+    @keyframes print { from { transform: translateY(28px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+  }
+
+  .stars { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 10px 0 20px; }
+  .stars button { min-height: 96px; font-size: 52px; border: 2px solid var(--line); border-radius: var(--radius-sm); background: #fff; color: #C7D1CE; cursor: pointer; }
+  .stars button.on { color: #C9851F; border-color: #E8C48A; background: #FFF8EC; }
+
+  .hours { width: 100%; border-collapse: collapse; background: #fff; border-radius: var(--radius-sm); overflow: hidden; margin-bottom: 18px; font-size: 21px; }
+  .hours td { padding: 10px 18px; border-bottom: 1px solid var(--line); }
+  .hours td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .svc { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 21px; }
+  .svc span:last-child { color: var(--muted); white-space: nowrap; }
+
+  footer.bar { padding: 14px clamp(20px, 4vw, 48px) 22px; display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 18px; }
+  footer .btn.link { width: auto; min-height: 48px; font-size: 20px; padding: 0; }
+
+  .overlay { position: fixed; inset: 0; background: rgba(27,36,34,.55); display: grid; place-items: center; padding: 24px; z-index: 10; }
+  .overlay .card { background: #fff; border-radius: var(--radius-lg); padding: 32px; max-width: 520px; width: 100%; }
+  .count { font-size: 64px; font-weight: 800; color: var(--malachite); font-variant-numeric: tabular-nums; }
+  .busy { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(246,248,247,.6); z-index: 9; }
+  .spinner { width: 64px; height: 64px; border-radius: 50%; border: 6px solid var(--line); border-top-color: var(--malachite); animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  [hidden] { display: none !important; }
+
+  /* Phones and narrow screens: same screens, tighter scale, one column. */
+  @media (max-width: 600px) {
+    :root { --tap: 58px; --radius-lg: 18px; }
+    body { font-size: 18px; }
+    header.bar { padding: 12px 16px; gap: 10px; }
+    .clinic { font-size: 17px; line-height: 1.2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .langs { flex-shrink: 0; padding: 3px; gap: 2px; }
+    .langs button { min-height: 40px; padding: 4px 10px; font-size: 15px; }
+    main { padding: 4px 16px 20px; }
+    h1 { font-size: 30px; margin: 6px 0 8px; }
+    h2 { font-size: 24px; }
+    p.lead { font-size: 18px; margin-bottom: 18px; }
+    .btn { font-size: 19px; padding: 10px 16px; }
+    .btn-row { gap: 10px; margin-top: 14px; }
+    .btn-row.two { grid-template-columns: 1fr; }
+    .home-primary { min-height: 96px; font-size: 26px; padding: 0 22px; }
+    .home-primary small { font-size: 16px; }
+    .phone-display { font-size: 28px; letter-spacing: .03em; gap: 10px; padding: 12px 16px; min-height: 64px; white-space: nowrap; }
+    .otp-boxes { gap: 6px; }
+    .otp-boxes span { height: 60px; font-size: 30px; }
+    .keypad { gap: 8px; margin-top: 12px; }
+    .keypad button { min-height: 58px; font-size: 26px; }
+    .keypad button.fn { font-size: 17px; }
+    .notice { font-size: 17px; padding: 12px 14px; }
+    .item { grid-template-columns: 1fr; padding: 14px 16px; gap: 10px; }
+    .item .time { font-size: 24px; }
+    .item .what { font-size: 17px; }
+    .item .btn { width: 100%; min-width: 0; font-size: 19px; }
+    .section-title { font-size: 18px; margin-top: 20px; }
+    label.field { font-size: 17px; }
+    label.field input, label.field select, label.field textarea { min-height: 52px; font-size: 18px; }
+    .check { grid-template-columns: 30px 1fr; gap: 10px; padding: 12px 14px; font-size: 17px; }
+    .check input { width: 26px; height: 26px; }
+    .seg { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+    .seg button { min-height: 50px; font-size: 17px; }
+    .form-body { font-size: 17px; padding: 14px; }
+    .ticket { padding: 24px 22px 20px; }
+    .ticket .t-label { font-size: 18px; }
+    .ticket .t-num { font-size: 96px; }
+    .ticket .t-doc { font-size: 19px; }
+    .ticket .t-meta { font-size: 17px; margin-top: 36px; gap: 22px; }
+    .ticket .t-meta b { font-size: 28px; }
+    .ticket .perf { left: 22px; right: 22px; }
+    .stars { gap: 6px; }
+    .stars button { min-height: 64px; font-size: 34px; }
+    .hours, .svc { font-size: 17px; }
+    .hours td { padding: 8px 12px; }
+    footer.bar { padding: 10px 16px 16px; font-size: 15px; }
+    footer .btn.link { font-size: 17px; }
+    .overlay .card { padding: 22px; }
+    .count { font-size: 48px; }
+  }
+
+  /* ---- Navy and gold theme (matches the clinic website) ---- */
+  :root {
+    --porcelain: #0F1B2D; --card: #172538; --card-2: #22324A;
+    --ink: #F1ECE2; --muted: #A3ADBD; --line: rgba(255,255,255,.13);
+    --malachite: #C9A55C; --malachite-2: #E4CFA0; --on-gold: #0F1B2D;
+    --blush: #E9D8AE; --blush-2: #2C3E5C; --ok: #86D3AE; --alert: #F29A8A;
+  }
+  body { background: var(--porcelain); color: var(--ink); }
+  header.bar { flex-wrap: wrap; }
+  .clinic { display: flex; align-items: center; gap: 14px; color: #fff; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; font-size: 22px; }
+  .clinic::before { content: ""; width: 44px; height: 44px; flex: none; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='none' stroke='%23C9A55C' stroke-width='1.5' stroke-linejoin='round'><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(0.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(45.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(90.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(135.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(180.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(225.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(270.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(315.0 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(22.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(67.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(112.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(157.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(202.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(247.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(292.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(337.5 32 32)'/><circle cx='32' cy='32' r='6.5'/><circle cx='32' cy='32' r='2' fill='%23C9A55C' stroke='none'/></svg>") center / contain no-repeat; }
+  .langs { background: var(--card); }
+  .langs button[aria-pressed="true"], .seg button[aria-pressed="true"] { background: var(--malachite); color: var(--on-gold); border-color: var(--malachite); }
+  .btn { background: var(--malachite); border-color: var(--malachite); color: var(--on-gold); }
+  .btn:active { background: var(--malachite-2); }
+  .btn.quiet { background: transparent; color: var(--malachite-2); border-color: rgba(201,165,92,.55); }
+  .btn.link { color: var(--malachite-2); }
+  .phone-display, .otp-boxes span, .notice.info, .item, label.field input, label.field select, label.field textarea,
+  .check, .seg button, .form-body, .stars button, .hours, .overlay .card { background: var(--card); color: var(--ink); }
+  .phone-display .ph { color: #5D6B82; }
+  .keypad button { background: var(--card-2); border-color: transparent; color: #fff; }
+  .keypad button:active { background: var(--blush-2); }
+  .keypad button.fn { color: var(--muted); }
+  .notice.err { background: rgba(242,154,138,.14); }
+  .notice.ok, .pill { background: rgba(134,211,174,.14); }
+  .ticket { color: var(--on-gold); }
+  .ticket .t-label, .ticket .t-num { color: var(--on-gold); }
+  .ticket .perf { border-top-color: rgba(15,27,45,.35); }
+  .stars button { color: #4A5A73; }
+  .stars button.on { color: var(--malachite); border-color: var(--malachite); background: rgba(201,165,92,.12); }
+  .busy { background: rgba(15,27,45,.6); }
+  .overlay { background: rgba(5,10,20,.7); }
+  :focus-visible { outline-color: var(--malachite-2); }
+  label.field select option { background: var(--card); }
+  .btn[disabled] { opacity: 1; background: var(--card-2); border-color: var(--card-2); color: #6F7C91; }
+
+  /* ---- Fit any screen ---- */
+  /* Phones turned sideways: everything scaled down so a whole step fits on screen */
+  @media (orientation: landscape) and (max-height: 520px) { body { zoom: .62; } }
+  /* Big screens (large touch displays, TVs): scaled up so it isn't lost in the middle */
+  @media (min-width: 1700px) and (min-height: 1000px) { body { zoom: 1.3; } }
+  @media (min-width: 2500px) and (min-height: 1400px) { body { zoom: 1.8; } }
+
+  /* Long clinic names wrap instead of pushing the page wider than the screen */
+  html, body { overflow-x: hidden; }
+  header.bar > * { min-width: 0; }
+  .clinic { flex: 1 1 auto; overflow-wrap: anywhere; line-height: 1.2; }
+  @media (max-width: 600px) {
+    .clinic { font-size: 16px; letter-spacing: .08em; gap: 10px; }
+    .clinic::before { width: 34px; height: 34px; }
+    footer.bar { padding-bottom: 64px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <div class="clinic" id="clinicName"></div>
+    <div class="langs" role="group" aria-label="Language">
+      <button data-lang="en">English</button>
+      <button data-lang="hi">हिंदी</button>
+      <button data-lang="mr">मराठी</button>
+    </div>
+  </header>
+  <main><div class="stage" id="stage"></div></main>
+  <footer class="bar">
+    <span id="footNote"></span>
+    <button class="btn link" id="startOver" hidden></button>
+  </footer>
+</div>
+<div class="busy" id="busy" hidden><div class="spinner" role="status" aria-label="Loading"></div></div>
+<div class="overlay" id="idle" hidden><div class="card"><h2 id="idleTitle"></h2><p class="muted" id="idleText"></p><div class="count" id="idleCount"></div><div class="btn-row"><button class="btn" id="idleStay"></button></div></div></div>
+
+<script>
+(() => {
+  const API = "https://ywmujwgdqizmoszqvvlu.supabase.co/functions/v1/clinic-api/kiosk";
+  const IDLE_SECONDS = 60, IDLE_WARN = 10;
+
+  // ---------- strings ----------
+  const T = {
+    en: {
+      welcome: "Welcome", welcomeLead: "Check in for today's appointment with your mobile number.",
+      checkIn: "Check in", checkInSub: "I have an appointment today",
+      info: "Clinic information", feedback: "Rate your visit",
+      phoneTitle: "Your mobile number", phoneLead: "We'll send a 6-digit code on WhatsApp.",
+      sendCode: "Send code", clear: "Clear", back: "Back",
+      otpTitle: "Enter the code", otpLead: "Sent on WhatsApp to {to}.", verify: "Confirm",
+      resendIn: "Send a new code in {s}s", resend: "Send a new code",
+      wrongCode: "That code doesn't match. {n} tries left.",
+      regTitle: "Welcome to the clinic", regLead: "This number isn't registered yet. A few details and you're set.",
+      fullName: "Full name", dob: "Date of birth", gender: "Gender (optional)", female: "Female", male: "Male", other: "Other", skip: "Prefer not to say",
+      prefLang: "Language for messages",
+      cData: "The clinic may store my details to manage my appointments and care.", cDataReq: "Needed to register",
+      cWa: "Send me appointment updates on WhatsApp.", cCalls: "The clinic may call me about my appointments.",
+      register: "Register", needName: "Please enter your full name.", needConsent: "Please tick the first box so we can register you.",
+      hello: "Hello, {name}", todayLead: "Here's today's visit.",
+      appts: "Today's appointments", checkedIn: "Checked in", noAppt: "No appointment today",
+      noApptLead: "Book on WhatsApp or call {phone}. The front desk can also help.",
+      forms: "Forms to complete", formsLead: "Please complete these before your consultation.", open: "Open",
+      bills: "Pending payments", billLine: "Invoice {no}: ₹{amt} due", billNote: "The payment link is on WhatsApp. You can also pay at the front desk.",
+      update: "Update my details", done: "I'm done",
+      notify: "Message me on WhatsApp when it's my turn",
+      tokenLabel: "Your token", withDoc: "with {doc}", ahead: "ahead of you", wait: "approx. wait", mins: "{n} min",
+      tokenNote: "Please take a seat. Your token will show on the screen in the waiting area.",
+      formsNow: "Complete forms now",
+      agree: "I have read this and agree.", agreeMkt: "My photos may be used, without my face or name, in clinic material.",
+      submitForm: "Submit", yes: "Yes", no: "No", formSaved: "Saved. Thank you.", needAgree: "Please tick to agree.",
+      detailsTitle: "Update my details", email: "Email", address: "Address", ecName: "Emergency contact name", ecPhone: "Emergency contact mobile",
+      save: "Save", saved: "Your details are updated.",
+      fbTitle: "How was your visit?", fbLead: "Your rating helps us improve.", fbComment: "Anything you'd like to tell us? (optional)", send: "Send", fbThanks: "Thank you for your feedback.",
+      infoTitle: "Clinic information", hoursT: "Opening hours", servicesT: "Services", closed: "Closed", from: "from ₹{n}", afterConsult: "Exact price after consultation.",
+      days: { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" },
+      allDone: "All done", allDoneLead: "Thank you. This screen will reset in a moment.",
+      startOver: "Start over", idleTitle: "Still there?", idleText: "For your privacy, this screen will reset.", stay: "I'm still here",
+      setupTitle: "This screen isn't set up yet", setupLead: "Please ask a staff member to set up the check-in screen.",
+      privacy: "Your details stay private and are only used by the clinic.",
+      err: {
+        BAD_PHONE: "Please enter a 10-digit mobile number.", TOO_MANY: "Too many attempts. Please wait a few minutes or ask the front desk.",
+        WAIT: "Please wait 30 seconds before asking for a new code.", CODE_EXPIRED: "That code has expired. Please ask for a new one.",
+        SESSION_EXPIRED: "Your session timed out. Please start again.", NOT_FOUND: "We couldn't find that. Please ask the front desk.",
+        CONSENT_REQUIRED: "Please tick the first box so we can register you.", NETWORK: "We can't reach the clinic system. Please ask the front desk.",
+        UNAUTHORISED: "This screen isn't set up correctly. Please ask a staff member.", DEFAULT: "Something went wrong. Please ask the front desk.",
+      },
+    },
+    hi: {
+      welcome: "स्वागत है", welcomeLead: "अपने मोबाइल नंबर से आज के अपॉइंटमेंट के लिए चेक-इन करें।",
+      checkIn: "चेक-इन करें", checkInSub: "आज मेरा अपॉइंटमेंट है",
+      info: "क्लिनिक की जानकारी", feedback: "अपनी विज़िट रेट करें",
+      phoneTitle: "आपका मोबाइल नंबर", phoneLead: "हम WhatsApp पर 6 अंकों का कोड भेजेंगे।",
+      sendCode: "कोड भेजें", clear: "मिटाएँ", back: "वापस",
+      otpTitle: "कोड डालें", otpLead: "{to} पर WhatsApp से भेजा गया।", verify: "पुष्टि करें",
+      resendIn: "{s} सेकंड में नया कोड भेजें", resend: "नया कोड भेजें",
+      wrongCode: "कोड मेल नहीं खाता। {n} प्रयास बाकी।",
+      regTitle: "क्लिनिक में आपका स्वागत है", regLead: "यह नंबर अभी रजिस्टर नहीं है। कुछ जानकारी दें।",
+      fullName: "पूरा नाम", dob: "जन्म तिथि", gender: "लिंग (वैकल्पिक)", female: "महिला", male: "पुरुष", other: "अन्य", skip: "नहीं बताना",
+      prefLang: "संदेशों की भाषा",
+      cData: "क्लिनिक मेरे अपॉइंटमेंट और देखभाल के लिए मेरी जानकारी रख सकता है।", cDataReq: "रजिस्ट्रेशन के लिए ज़रूरी",
+      cWa: "मुझे WhatsApp पर अपॉइंटमेंट अपडेट भेजें।", cCalls: "क्लिनिक मेरे अपॉइंटमेंट के बारे में मुझे कॉल कर सकता है।",
+      register: "रजिस्टर करें", needName: "कृपया पूरा नाम लिखें।", needConsent: "रजिस्टर करने के लिए कृपया पहला बॉक्स टिक करें।",
+      hello: "नमस्ते, {name}", todayLead: "आज की विज़िट की जानकारी।",
+      appts: "आज के अपॉइंटमेंट", checkedIn: "चेक-इन हो गया", noAppt: "आज कोई अपॉइंटमेंट नहीं",
+      noApptLead: "WhatsApp पर बुक करें या {phone} पर कॉल करें। फ्रंट डेस्क भी मदद करेगा।",
+      forms: "भरने वाले फ़ॉर्म", formsLead: "कृपया कंसल्टेशन से पहले ये भरें।", open: "खोलें",
+      bills: "बकाया भुगतान", billLine: "इनवॉइस {no}: ₹{amt} बकाया", billNote: "भुगतान लिंक WhatsApp पर है। आप फ्रंट डेस्क पर भी भुगतान कर सकते हैं।",
+      update: "मेरी जानकारी बदलें", done: "हो गया",
+      notify: "मेरी बारी आने पर WhatsApp पर बताएँ",
+      tokenLabel: "आपका टोकन", withDoc: "{doc} के साथ", ahead: "आपसे पहले", wait: "लगभग इंतज़ार", mins: "{n} मिनट",
+      tokenNote: "कृपया बैठें। आपका टोकन वेटिंग एरिया की स्क्रीन पर दिखेगा।",
+      formsNow: "अभी फ़ॉर्म भरें",
+      agree: "मैंने पढ़ लिया है और सहमत हूँ।", agreeMkt: "मेरी तस्वीरें, बिना चेहरे या नाम के, क्लिनिक सामग्री में उपयोग हो सकती हैं।",
+      submitForm: "जमा करें", yes: "हाँ", no: "नहीं", formSaved: "सहेज लिया गया। धन्यवाद।", needAgree: "सहमति के लिए कृपया टिक करें।",
+      detailsTitle: "मेरी जानकारी बदलें", email: "ईमेल", address: "पता", ecName: "आपातकालीन संपर्क का नाम", ecPhone: "आपातकालीन संपर्क मोबाइल",
+      save: "सहेजें", saved: "आपकी जानकारी अपडेट हो गई।",
+      fbTitle: "आपकी विज़िट कैसी रही?", fbLead: "आपकी रेटिंग से हमें सुधार में मदद मिलती है।", fbComment: "कुछ और बताना चाहें? (वैकल्पिक)", send: "भेजें", fbThanks: "आपकी प्रतिक्रिया के लिए धन्यवाद।",
+      infoTitle: "क्लिनिक की जानकारी", hoursT: "खुलने का समय", servicesT: "सेवाएँ", closed: "बंद", from: "₹{n} से", afterConsult: "सही कीमत कंसल्टेशन के बाद।",
+      days: { mon: "सोमवार", tue: "मंगलवार", wed: "बुधवार", thu: "गुरुवार", fri: "शुक्रवार", sat: "शनिवार", sun: "रविवार" },
+      allDone: "सब हो गया", allDoneLead: "धन्यवाद। यह स्क्रीन थोड़ी देर में रीसेट होगी।",
+      startOver: "फिर से शुरू करें", idleTitle: "क्या आप अभी भी यहाँ हैं?", idleText: "आपकी गोपनीयता के लिए यह स्क्रीन रीसेट होगी।", stay: "मैं यहाँ हूँ",
+      setupTitle: "यह स्क्रीन अभी सेट नहीं है", setupLead: "कृपया स्टाफ़ से चेक-इन स्क्रीन सेट करने को कहें।",
+      privacy: "आपकी जानकारी गोपनीय है और केवल क्लिनिक उपयोग करता है।",
+      err: {
+        BAD_PHONE: "कृपया 10 अंकों का मोबाइल नंबर डालें।", TOO_MANY: "बहुत ज़्यादा प्रयास। कुछ मिनट रुकें या फ्रंट डेस्क से पूछें।",
+        WAIT: "नया कोड माँगने से पहले 30 सेकंड रुकें।", CODE_EXPIRED: "कोड की समय-सीमा खत्म हो गई। नया कोड माँगें।",
+        SESSION_EXPIRED: "समय खत्म हो गया। कृपया फिर से शुरू करें।", NOT_FOUND: "जानकारी नहीं मिली। कृपया फ्रंट डेस्क से पूछें।",
+        CONSENT_REQUIRED: "रजिस्टर करने के लिए कृपया पहला बॉक्स टिक करें।", NETWORK: "क्लिनिक सिस्टम से जुड़ नहीं पा रहे। कृपया फ्रंट डेस्क से पूछें।",
+        UNAUTHORISED: "यह स्क्रीन ठीक से सेट नहीं है। कृपया स्टाफ़ से पूछें।", DEFAULT: "कुछ गड़बड़ हुई। कृपया फ्रंट डेस्क से पूछें।",
+      },
+    },
+    mr: {
+      welcome: "स्वागत आहे", welcomeLead: "तुमच्या मोबाईल नंबरने आजच्या अपॉइंटमेंटसाठी चेक-इन करा.",
+      checkIn: "चेक-इन करा", checkInSub: "आज माझी अपॉइंटमेंट आहे",
+      info: "क्लिनिकची माहिती", feedback: "तुमच्या भेटीला रेटिंग द्या",
+      phoneTitle: "तुमचा मोबाईल नंबर", phoneLead: "आम्ही WhatsApp वर 6 अंकी कोड पाठवू.",
+      sendCode: "कोड पाठवा", clear: "पुसा", back: "मागे",
+      otpTitle: "कोड टाका", otpLead: "{to} वर WhatsApp ने पाठवला.", verify: "खात्री करा",
+      resendIn: "{s} सेकंदांनी नवा कोड पाठवा", resend: "नवा कोड पाठवा",
+      wrongCode: "कोड जुळत नाही. {n} प्रयत्न बाकी.",
+      regTitle: "क्लिनिकमध्ये स्वागत आहे", regLead: "हा नंबर अजून नोंदणीकृत नाही. थोडी माहिती द्या.",
+      fullName: "पूर्ण नाव", dob: "जन्मतारीख", gender: "लिंग (ऐच्छिक)", female: "स्त्री", male: "पुरुष", other: "इतर", skip: "सांगायचे नाही",
+      prefLang: "संदेशांची भाषा",
+      cData: "क्लिनिक माझ्या अपॉइंटमेंट आणि उपचारांसाठी माझी माहिती ठेवू शकते.", cDataReq: "नोंदणीसाठी आवश्यक",
+      cWa: "मला WhatsApp वर अपॉइंटमेंट अपडेट पाठवा.", cCalls: "क्लिनिक माझ्या अपॉइंटमेंटबद्दल मला कॉल करू शकते.",
+      register: "नोंदणी करा", needName: "कृपया पूर्ण नाव लिहा.", needConsent: "नोंदणीसाठी कृपया पहिला बॉक्स टिक करा.",
+      hello: "नमस्कार, {name}", todayLead: "आजच्या भेटीची माहिती.",
+      appts: "आजच्या अपॉइंटमेंट", checkedIn: "चेक-इन झाले", noAppt: "आज अपॉइंटमेंट नाही",
+      noApptLead: "WhatsApp वर बुक करा किंवा {phone} वर कॉल करा. फ्रंट डेस्कही मदत करेल.",
+      forms: "भरायचे फॉर्म", formsLead: "कृपया कन्सल्टेशनपूर्वी हे भरा.", open: "उघडा",
+      bills: "बाकी पेमेंट", billLine: "इनव्हॉइस {no}: ₹{amt} बाकी", billNote: "पेमेंट लिंक WhatsApp वर आहे. फ्रंट डेस्कवरही पेमेंट करू शकता.",
+      update: "माझी माहिती बदला", done: "झाले",
+      notify: "माझी वेळ आल्यावर WhatsApp वर कळवा",
+      tokenLabel: "तुमचा टोकन", withDoc: "{doc} यांच्याकडे", ahead: "तुमच्या आधी", wait: "अंदाजे वाट", mins: "{n} मिनिटे",
+      tokenNote: "कृपया बसा. तुमचा टोकन वेटिंग एरियातील स्क्रीनवर दिसेल.",
+      formsNow: "आता फॉर्म भरा",
+      agree: "मी वाचले आहे आणि सहमत आहे.", agreeMkt: "माझे फोटो, चेहरा किंवा नाव न दाखवता, क्लिनिकच्या साहित्यात वापरले जाऊ शकतात.",
+      submitForm: "सबमिट करा", yes: "हो", no: "नाही", formSaved: "जतन केले. धन्यवाद.", needAgree: "सहमतीसाठी कृपया टिक करा.",
+      detailsTitle: "माझी माहिती बदला", email: "ईमेल", address: "पत्ता", ecName: "आपत्कालीन संपर्काचे नाव", ecPhone: "आपत्कालीन संपर्क मोबाईल",
+      save: "जतन करा", saved: "तुमची माहिती अपडेट झाली.",
+      fbTitle: "तुमची भेट कशी होती?", fbLead: "तुमचे रेटिंग आम्हाला सुधारण्यास मदत करते.", fbComment: "आणखी काही सांगायचे आहे? (ऐच्छिक)", send: "पाठवा", fbThanks: "तुमच्या प्रतिक्रियेबद्दल धन्यवाद.",
+      infoTitle: "क्लिनिकची माहिती", hoursT: "वेळ", servicesT: "सेवा", closed: "बंद", from: "₹{n} पासून", afterConsult: "नेमकी किंमत कन्सल्टेशननंतर.",
+      days: { mon: "सोमवार", tue: "मंगळवार", wed: "बुधवार", thu: "गुरुवार", fri: "शुक्रवार", sat: "शनिवार", sun: "रविवार" },
+      allDone: "सर्व झाले", allDoneLead: "धन्यवाद. ही स्क्रीन थोड्याच वेळात रीसेट होईल.",
+      startOver: "पुन्हा सुरू करा", idleTitle: "तुम्ही अजून इथे आहात का?", idleText: "तुमच्या गोपनीयतेसाठी ही स्क्रीन रीसेट होईल.", stay: "मी इथे आहे",
+      setupTitle: "ही स्क्रीन अजून सेट नाही", setupLead: "कृपया स्टाफला चेक-इन स्क्रीन सेट करायला सांगा.",
+      privacy: "तुमची माहिती गोपनीय आहे आणि फक्त क्लिनिक वापरते.",
+      err: {
+        BAD_PHONE: "कृपया 10 अंकी मोबाईल नंबर टाका.", TOO_MANY: "खूप प्रयत्न झाले. काही मिनिटे थांबा किंवा फ्रंट डेस्कला विचारा.",
+        WAIT: "नवा कोड मागण्यापूर्वी 30 सेकंद थांबा.", CODE_EXPIRED: "कोडची मुदत संपली. नवा कोड मागा.",
+        SESSION_EXPIRED: "वेळ संपली. कृपया पुन्हा सुरू करा.", NOT_FOUND: "माहिती सापडली नाही. कृपया फ्रंट डेस्कला विचारा.",
+        CONSENT_REQUIRED: "नोंदणीसाठी कृपया पहिला बॉक्स टिक करा.", NETWORK: "क्लिनिक सिस्टमशी जोडता येत नाही. कृपया फ्रंट डेस्कला विचारा.",
+        UNAUTHORISED: "ही स्क्रीन नीट सेट नाही. कृपया स्टाफला विचारा.", DEFAULT: "काहीतरी चुकले. कृपया फ्रंट डेस्कला विचारा.",
+      },
+    },
+  };
+
+  // ---------- state ----------
+  const S = { lang: "en", screen: "home", phone: "", code: "", session: null, intent: "checkin", masked: "", today: null,
+    clinic: null, msg: null, resendAt: 0, form: null, formState: {}, ticket: null, rating: 0, pendingForms: [] };
+  const t = (k, vars) => {
+    let s = (T[S.lang][k] ?? T.en[k] ?? k);
+    if (vars) for (const [a, b] of Object.entries(vars)) s = s.replaceAll(`{${a}}`, b);
+    return s;
+  };
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- device key ----------
+  const hash = new URLSearchParams(location.hash.slice(1));
+  if (hash.get("setup")) {
+    try { localStorage.setItem("clinic_kiosk_key", hash.get("setup")); } catch (_) {}
+    history.replaceState(null, "", location.pathname);
+  }
+  let KEY = null;
+  try { KEY = localStorage.getItem("clinic_kiosk_key"); } catch (_) {}
+
+  // ---------- api ----------
+  class ApiErr extends Error { constructor(code, msg) { super(msg); this.code = code; } }
+  async function api(action, args = {}) {
+    $("busy").hidden = false;
+    try {
+      const r = await fetch(API, {
+        method: "POST", headers: { "Content-Type": "application/json", "x-api-key": KEY || "" },
+        body: JSON.stringify({ action, args }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.ok === false) throw new ApiErr(j?.error?.code || (r.status === 401 ? "UNAUTHORISED" : "DEFAULT"), j?.error?.message);
+      return j.result;
+    } catch (e) {
+      if (e instanceof ApiErr) throw e;
+      throw new ApiErr("NETWORK", String(e));
+    } finally { $("busy").hidden = true; }
+  }
+  const errText = (e) => (T[S.lang].err[e.code] || T.en.err[e.code] || T[S.lang].err.DEFAULT);
+  function fail(e) {
+    if (e.code === "SESSION_EXPIRED") { reset(); S.msg = { kind: "err", text: errText(e) }; }
+    else S.msg = { kind: "err", text: errText(e) };
+    render();
+  }
+
+  // ---------- navigation ----------
+  function go(screen) { S.screen = screen; S.msg = null; render(); window.scrollTo(0, 0); }
+  async function reset() {
+    if (S.session) { const tok = S.session; S.session = null; api("kiosk_end_session", { session_token: tok }).catch(() => {}); }
+    Object.assign(S, { screen: "home", phone: "", code: "", masked: "", today: null, msg: null, form: null, formState: {}, ticket: null, rating: 0, pendingForms: [], intent: "checkin" });
+    render();
+  }
+
+  // ---------- idle reset ----------
+  let lastTouch = Date.now(), idleShown = false;
+  ["pointerdown", "keydown", "input"].forEach((ev) => document.addEventListener(ev, () => { lastTouch = Date.now(); if (idleShown) hideIdle(); }, true));
+  function hideIdle() { idleShown = false; $("idle").hidden = true; }
+  setInterval(() => {
+    if (S.screen === "home" || S.screen === "setup") return;
+    const idle = (Date.now() - lastTouch) / 1000;
+    if (idle >= IDLE_SECONDS + IDLE_WARN) { hideIdle(); reset(); return; }
+    if (idle >= IDLE_SECONDS) {
+      idleShown = true; $("idle").hidden = false;
+      $("idleTitle").textContent = t("idleTitle"); $("idleText").textContent = t("idleText");
+      $("idleStay").textContent = t("stay"); $("idleCount").textContent = Math.ceil(IDLE_SECONDS + IDLE_WARN - idle);
+    }
+    if (S.screen === "otp") renderResend();
+  }, 500);
+  $("idleStay").onclick = () => { lastTouch = Date.now(); hideIdle(); };
+
+  // ---------- render helpers ----------
+  const notice = () => S.msg ? `<div class="notice ${S.msg.kind}" role="alert">${esc(S.msg.text)}</div>` : "";
+  const keypad = (withClear) => `
+    <div class="keypad">${[1,2,3,4,5,6,7,8,9].map((n) => `<button data-key="${n}">${n}</button>`).join("")}
+      <button class="fn" data-key="clear">${t("clear")}</button><button data-key="0">0</button><button class="fn" data-key="del" aria-label="Delete">⌫</button></div>`;
+  function bindKeypad(onKey) {
+    document.querySelectorAll("[data-key]").forEach((b) => b.onclick = () => onKey(b.dataset.key));
+  }
+
+  // ---------- screens ----------
+  const screens = {
+    setup() {
+      return `<h1>${t("setupTitle")}</h1><p class="lead">${t("setupLead")}</p>`;
+    },
+    home() {
+      return `<h1>${t("welcome")}</h1><p class="lead">${t("welcomeLead")}</p>${notice()}
+        <button class="btn home-primary" id="goCheckin"><span class="lbl">${t("checkIn")}<small>${t("checkInSub")}</small></span><span aria-hidden="true" style="font-size:44px">›</span></button>
+        <div class="btn-row two"><button class="btn quiet" id="goInfo">${t("info")}</button><button class="btn quiet" id="goFb">${t("feedback")}</button></div>`;
+    },
+    phone() {
+      const d = S.phone.padEnd(10, "•");
+      const shown = `${d.slice(0, 5)} ${d.slice(5)}`.replace(/•/g, '<span class="ph">•</span>');
+      return `<h1>${t("phoneTitle")}</h1><p class="lead">${t("phoneLead")}</p>${notice()}
+        <div class="phone-display" aria-live="polite"><span class="cc">+91</span><span>${shown}</span></div>
+        ${keypad()}
+        <div class="btn-row"><button class="btn" id="sendCode" ${S.phone.length === 10 ? "" : "disabled"}>${t("sendCode")}</button></div>`;
+    },
+    otp() {
+      const boxes = Array.from({ length: 6 }, (_, i) => `<span class="${i === S.code.length ? "on" : ""}">${esc(S.code[i] || "")}</span>`).join("");
+      return `<h1>${t("otpTitle")}</h1><p class="lead">${t("otpLead", { to: esc(S.sentTo || "") })}</p>${notice()}
+        <div class="otp-boxes" aria-live="polite">${boxes}</div>${keypad()}
+        <div class="btn-row"><button class="btn" id="verify" ${S.code.length === 6 ? "" : "disabled"}>${t("verify")}</button>
+        <button class="btn link" id="resend"></button></div>`;
+    },
+    register() {
+      const g = S.formState.gender || "";
+      const pl = S.formState.lang || S.lang;
+      return `<h1>${t("regTitle")}</h1><p class="lead">${t("regLead")}</p>${notice()}
+        <label class="field">${t("fullName")}<input id="rName" autocomplete="off" value="${esc(S.formState.name || "")}"></label>
+        <label class="field">${t("dob")}<input id="rDob" type="date" max="${new Date().toISOString().slice(0, 10)}" value="${esc(S.formState.dob || "")}"></label>
+        <div class="field" style="margin-bottom:18px"><div style="font-size:20px;font-weight:500;margin-bottom:6px">${t("gender")}</div>
+          <div class="seg" id="rGender">${[["female", t("female")], ["male", t("male")], ["other", t("other")], ["undisclosed", t("skip")]].map(([v, l]) => `<button data-v="${v}" aria-pressed="${g === v}">${l}</button>`).join("")}</div></div>
+        <div class="field" style="margin-bottom:18px"><div style="font-size:20px;font-weight:500;margin-bottom:6px">${t("prefLang")}</div>
+          <div class="seg" id="rLang">${[["en", "English"], ["hi", "हिंदी"], ["mr", "मराठी"]].map(([v, l]) => `<button data-v="${v}" aria-pressed="${pl === v}">${l}</button>`).join("")}</div></div>
+        <label class="check"><input type="checkbox" id="cData"><span>${t("cData")}<span class="req">${t("cDataReq")}</span></span></label>
+        <label class="check"><input type="checkbox" id="cWa" checked><span>${t("cWa")}</span></label>
+        <label class="check"><input type="checkbox" id="cCalls"><span>${t("cCalls")}</span></label>
+        <div class="btn-row"><button class="btn" id="doRegister">${t("register")}</button></div>
+        <p class="muted" style="font-size:18px;margin-top:14px">${t("privacy")}</p>`;
+    },
+    today() {
+      const d = S.today || { appointments: [], forms_to_sign: [], unpaid_invoices: [] };
+      const appts = d.appointments.length
+        ? `<div class="list">${d.appointments.map((a) => `<div class="item"><div><div class="time">${esc(a.time)}</div><div class="what">${esc(a.service)} · ${esc(a.doctor)}</div></div>
+            ${a.checked_in ? `<span class="pill">${t("checkedIn")}</span>` : `<button class="btn" data-checkin="${esc(a.appointment_id)}">${t("checkIn")}</button>`}</div>`).join("")}</div>
+            ${d.appointments.some((a) => !a.checked_in) ? `<label class="check"><input type="checkbox" id="notify" checked><span>${t("notify")}</span></label>` : ""}`
+        : `<div class="notice info"><b>${t("noAppt")}</b><br>${t("noApptLead", { phone: esc(S.clinic?.phone || "") })}</div>`;
+      const forms = d.forms_to_sign.length ? `<div class="section-title">${t("forms")}</div><p class="muted" style="margin:0 0 6px">${t("formsLead")}</p>
+          <div class="list">${d.forms_to_sign.map((f) => `<div class="item"><div>${esc(f.title)}</div><button class="btn quiet" data-form="${esc(f.code)}">${t("open")}</button></div>`).join("")}</div>` : "";
+      const bills = d.unpaid_invoices.length ? `<div class="section-title">${t("bills")}</div><div class="list">${d.unpaid_invoices.map((i) => `<div class="item"><div>${t("billLine", { no: esc(i.invoice_number), amt: Number(i.due).toLocaleString("en-IN") })}</div></div>`).join("")}</div>
+          <p class="muted" style="font-size:19px">${t("billNote")}</p>` : "";
+      return `<h1>${t("hello", { name: esc(d.masked_name || S.masked || "") })}</h1><p class="lead">${t("todayLead")}</p>${notice()}
+        <div class="section-title">${t("appts")}</div>${appts}${forms}${bills}
+        <div class="btn-row two"><button class="btn quiet" id="goDetails">${t("update")}</button><button class="btn" id="finish">${t("done")}</button></div>`;
+    },
+    ticket() {
+      const k = S.ticket || {};
+      const pending = (S.today?.forms_to_sign || []).length;
+      return `<div class="ticket reveal" role="status">
+          <div class="t-label">${t("tokenLabel")}</div>
+          <div class="t-num">${esc(k.token || "")}</div>
+          <div class="t-doc">${t("withDoc", { doc: esc(k.doctor || "") })}</div>
+          <div class="perf" aria-hidden="true"></div>
+          <div class="t-meta"><div><b>${esc(k.people_ahead ?? 0)}</b>${t("ahead")}</div><div><b>${t("mins", { n: esc(k.estimated_wait_minutes ?? 0) })}</b>${t("wait")}</div></div>
+        </div>
+        <p class="lead" style="max-width:40ch">${t("tokenNote")}</p>
+        <div class="btn-row ${pending ? "two" : ""}">${pending ? `<button class="btn" id="formsNow">${t("formsNow")}</button>` : ""}<button class="btn ${pending ? "quiet" : ""}" id="finish">${t("done")}</button></div>`;
+    },
+    form() {
+      const f = S.form; if (!f) return "";
+      const st = S.formState;
+      const qs = (f.questions || []).map((q) => q.type === "yes_no"
+        ? `<div class="field" style="margin-bottom:18px"><div style="font-size:20px;font-weight:500;margin-bottom:6px">${esc(q.label)}</div>
+            <div class="seg" data-q="${esc(q.id)}"><button data-v="yes" aria-pressed="${st[q.id] === "yes"}">${t("yes")}</button><button data-v="no" aria-pressed="${st[q.id] === "no"}">${t("no")}</button></div></div>`
+        : `<label class="field">${esc(q.label)}<input data-qtext="${esc(q.id)}" value="${esc(st[q.id] || "")}" autocomplete="off"></label>`).join("");
+      const consent = f.kind === "consent" || f.kind === "photo_consent";
+      return `<h1 style="font-size:40px">${esc(f.title)}</h1>${notice()}
+        ${f.body ? `<div class="form-body">${esc(f.body)}</div>` : ""}${qs}
+        ${consent || f.kind !== "intake" ? `<label class="check"><input type="checkbox" id="fAgree"><span>${t("agree")}</span></label>` : ""}
+        ${f.kind === "photo_consent" ? `<label class="check"><input type="checkbox" id="fMkt"><span>${t("agreeMkt")}</span></label>` : ""}
+        <div class="btn-row two"><button class="btn quiet" id="formBack">${t("back")}</button><button class="btn" id="formSubmit">${t("submitForm")}</button></div>`;
+    },
+    details() {
+      return `<h1>${t("detailsTitle")}</h1>${notice()}
+        <label class="field">${t("email")}<input id="dEmail" type="email" autocomplete="off"></label>
+        <label class="field">${t("address")}<textarea id="dAddr"></textarea></label>
+        <label class="field">${t("ecName")}<input id="dEcName" autocomplete="off"></label>
+        <label class="field">${t("ecPhone")}<input id="dEcPhone" inputmode="numeric" maxlength="10" autocomplete="off"></label>
+        <div class="btn-row two"><button class="btn quiet" id="detailsBack">${t("back")}</button><button class="btn" id="detailsSave">${t("save")}</button></div>`;
+    },
+    feedback() {
+      return `<h1>${t("fbTitle")}</h1><p class="lead">${t("fbLead")}</p>${notice()}
+        <div class="stars" role="radiogroup" aria-label="Rating">${[1,2,3,4,5].map((n) => `<button role="radio" aria-checked="${S.rating === n}" aria-label="${n}" data-star="${n}" class="${n <= S.rating ? "on" : ""}">★</button>`).join("")}</div>
+        <label class="field">${t("fbComment")}<textarea id="fbText"></textarea></label>
+        <div class="btn-row"><button class="btn" id="fbSend" ${S.rating ? "" : "disabled"}>${t("send")}</button></div>`;
+    },
+    info() {
+      const c = S.clinic || {};
+      const order = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+      const oh = c.opening_hours || {};
+      const rows = order.filter((d) => d in oh).map((d) => `<tr><td>${t("days")[d]}</td><td>${oh[d].length ? oh[d].map((w) => w.join(" – ")).join(", ") : t("closed")}</td></tr>`).join("");
+      const svcs = (c.services || []).map((s) => `<div class="svc"><span>${esc(s.name)}</span><span>${s.price_from ? t("from", { n: Number(s.price_from).toLocaleString("en-IN") }) : ""}</span></div>`).join("");
+      return `<h1>${t("infoTitle")}</h1>
+        ${c.address ? `<p class="lead" style="max-width:40ch">${esc(c.address)}${c.phone ? `<br>${esc(c.phone)}` : ""}</p>` : ""}
+        <div class="section-title">${t("hoursT")}</div><table class="hours">${rows}</table>
+        <div class="section-title">${t("servicesT")}</div>${svcs}<p class="muted" style="font-size:18px">${t("afterConsult")}</p>
+        <div class="btn-row"><button class="btn quiet" id="infoBack">${t("back")}</button></div>`;
+    },
+    done() {
+      return `<h1>${t("allDone")}</h1><p class="lead">${S.doneText ? esc(S.doneText) + " " : ""}${t("allDoneLead")}</p>
+        <div class="btn-row"><button class="btn" id="doneHome">${t("startOver")}</button></div>`;
+    },
+  };
+
+  function renderResend() {
+    const b = $("resend"); if (!b) return;
+    const left = Math.ceil((S.resendAt - Date.now()) / 1000);
+    b.disabled = left > 0; b.textContent = left > 0 ? t("resendIn", { s: left }) : t("resend");
+  }
+
+  function render() {
+    document.documentElement.lang = S.lang;
+    document.querySelectorAll(".langs button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === S.lang)));
+    $("clinicName").textContent = S.clinic?.name || "";
+    $("stage").innerHTML = screens[S.screen]();
+    const so = $("startOver");
+    so.hidden = ["home", "setup", "done"].includes(S.screen);
+    so.textContent = t("startOver");
+    $("footNote").textContent = S.screen === "home" ? t("privacy") : "";
+    bind[S.screen]?.();
+  }
+
+  // ---------- actions ----------
+  const bind = {
+    home() {
+      $("goCheckin").onclick = () => { S.intent = "checkin"; go("phone"); };
+      $("goFb").onclick = () => { S.intent = "feedback"; go("phone"); };
+      $("goInfo").onclick = async () => { if (!S.clinic?.services) { try { S.clinic = await api("kiosk_clinic_info"); } catch (e) { return fail(e); } } go("info"); };
+    },
+    phone() {
+      bindKeypad((k) => {
+        if (k === "del") S.phone = S.phone.slice(0, -1);
+        else if (k === "clear") S.phone = "";
+        else if (S.phone.length < 10) S.phone += k;
+        S.msg = null; render();
+      });
+      $("sendCode").onclick = requestCode;
+    },
+    otp() {
+      bindKeypad((k) => {
+        if (k === "del") S.code = S.code.slice(0, -1);
+        else if (k === "clear") S.code = "";
+        else if (S.code.length < 6) S.code += k;
+        S.msg = null; render();
+        if (S.code.length === 6) verifyCode();
+      });
+      $("verify").onclick = verifyCode;
+      $("resend").onclick = requestCode;
+      renderResend();
+    },
+    register() {
+      const keep = () => { S.formState.name = $("rName").value; S.formState.dob = $("rDob").value; };
+      document.querySelectorAll("#rGender button").forEach((b) => b.onclick = () => { keep(); S.formState.gender = b.dataset.v; render(); });
+      document.querySelectorAll("#rLang button").forEach((b) => b.onclick = () => { keep(); S.formState.lang = b.dataset.v; render(); });
+      $("doRegister").onclick = async () => {
+        keep();
+        const name = (S.formState.name || "").trim();
+        if (!name) { S.msg = { kind: "err", text: t("needName") }; return render(); }
+        if (!$("cData").checked) { S.msg = { kind: "err", text: t("needConsent") }; return render(); }
+        try {
+          await api("kiosk_register", {
+            session_token: S.session, full_name: name, date_of_birth: S.formState.dob || null,
+            gender: S.formState.gender || null, preferred_language: S.formState.lang || S.lang,
+            consents: { data_processing: true, whatsapp: $("cWa").checked, calls: $("cCalls").checked },
+          });
+          S.formState = {};
+          await afterLogin();
+        } catch (e) { fail(e); }
+      };
+    },
+    today() {
+      document.querySelectorAll("[data-checkin]").forEach((b) => b.onclick = () => checkIn(b.dataset.checkin));
+      document.querySelectorAll("[data-form]").forEach((b) => b.onclick = () => openForm(b.dataset.form));
+      $("goDetails").onclick = () => go("details");
+      $("finish").onclick = () => finish();
+    },
+    ticket() {
+      if ($("formsNow")) $("formsNow").onclick = () => { S.pendingForms = (S.today?.forms_to_sign || []).map((f) => f.code); nextForm(); };
+      $("finish").onclick = () => finish();
+    },
+    form() {
+      document.querySelectorAll(".seg[data-q] button").forEach((b) => b.onclick = () => {
+        keepForm(); S.formState[b.parentElement.dataset.q] = b.dataset.v; render();
+      });
+      $("formBack").onclick = () => { S.pendingForms = []; S.form = null; go(S.ticket ? "ticket" : "today"); };
+      $("formSubmit").onclick = submitForm;
+    },
+    details() {
+      $("detailsBack").onclick = () => go("today");
+      $("detailsSave").onclick = async () => {
+        const fields = {};
+        const e = $("dEmail").value.trim(), a = $("dAddr").value.trim(), n = $("dEcName").value.trim(), p = $("dEcPhone").value.replace(/\D/g, "");
+        if (e) fields.email = e; if (a) fields.address = a; if (n) fields.emergency_contact_name = n;
+        if (p) { if (p.length !== 10) { S.msg = { kind: "err", text: t("err").BAD_PHONE }; return render(); } fields.emergency_contact_phone = "+91" + p; }
+        fields.preferred_language = S.lang;
+        try { await api("kiosk_update_details", { session_token: S.session, fields }); S.screen = "today"; S.msg = { kind: "ok", text: t("saved") }; render(); }
+        catch (err) { fail(err); }
+      };
+    },
+    feedback() {
+      document.querySelectorAll("[data-star]").forEach((b) => b.onclick = () => { S.rating = Number(b.dataset.star); render(); });
+      $("fbSend").onclick = async () => {
+        try { await api("kiosk_feedback", { session_token: S.session, rating: S.rating, comment: $("fbText").value.trim() }); S.doneText = t("fbThanks"); go("done"); scheduleHome(); }
+        catch (e) { fail(e); }
+      };
+    },
+    info() { $("infoBack").onclick = () => go("home"); },
+    done() { $("doneHome").onclick = () => reset(); },
+  };
+
+  async function requestCode() {
+    try {
+      const r = await api("kiosk_request_otp", { phone: "+91" + S.phone, language: S.lang });
+      S.sentTo = r.to; S.code = ""; S.resendAt = Date.now() + 30000; go("otp");
+    } catch (e) { fail(e); }
+  }
+  async function verifyCode() {
+    if (S.code.length !== 6) return;
+    try {
+      const r = await api("kiosk_verify_otp", { phone: "+91" + S.phone, code: S.code });
+      if (!r.verified) { S.code = ""; S.msg = { kind: "err", text: t("wrongCode", { n: Math.max(0, r.attempts_left) }) }; return render(); }
+      S.session = r.session_token; S.masked = r.masked_name || "";
+      if (r.preferred_language && T[r.preferred_language] && S.lang === "en") S.lang = r.preferred_language;
+      if (r.needs_registration) { S.formState = {}; return go("register"); }
+      await afterLogin();
+    } catch (e) { S.code = ""; fail(e); }
+  }
+  async function afterLogin() {
+    if (S.intent === "feedback") { S.rating = 0; return go("feedback"); }
+    await loadToday(); go("today");
+  }
+  async function loadToday() { S.today = await api("kiosk_today", { session_token: S.session }); }
+  async function checkIn(apptId) {
+    const notify = $("notify") ? $("notify").checked : true;
+    const appt = S.today.appointments.find((a) => a.appointment_id === apptId);
+    try {
+      const r = await api("kiosk_check_in", { session_token: S.session, appointment_id: apptId, notify_on_turn: notify });
+      S.ticket = { ...r, doctor: appt?.doctor };
+      await loadToday();
+      go("ticket");
+    } catch (e) { fail(e); }
+  }
+  async function openForm(code) {
+    try { S.form = await api("kiosk_get_form", { session_token: S.session, form_code: code, language: S.lang }); S.formState = {}; go("form"); }
+    catch (e) { fail(e); }
+  }
+  function nextForm() {
+    const code = S.pendingForms.shift();
+    if (code) openForm(code); else { S.form = null; go(S.ticket ? "ticket" : "today"); }
+  }
+  function keepForm() { document.querySelectorAll("[data-qtext]").forEach((i) => S.formState[i.dataset.qtext] = i.value); }
+  async function submitForm() {
+    keepForm();
+    const f = S.form;
+    const agreeBox = $("fAgree");
+    if (agreeBox && !agreeBox.checked) { S.msg = { kind: "err", text: t("needAgree") }; return render(); }
+    const answers = {};
+    (f.questions || []).forEach((q) => { if (S.formState[q.id] != null && S.formState[q.id] !== "") answers[q.id] = S.formState[q.id]; });
+    const args = { session_token: S.session, form_code: f.code, language: f.language, agreed: agreeBox ? true : undefined };
+    if ((f.questions || []).length) args.answers = answers;
+    if (f.kind === "photo_consent") args.allow_marketing_use = $("fMkt").checked;
+    try {
+      await api("kiosk_submit_form", args);
+      await loadToday();
+      S.form = null; S.formState = {};
+      if (S.pendingForms.length) return nextForm();
+      S.screen = S.ticket ? "ticket" : "today"; S.msg = { kind: "ok", text: t("formSaved") }; render();
+    } catch (e) { fail(e); }
+  }
+  let homeTimer;
+  function scheduleHome() { clearTimeout(homeTimer); homeTimer = setTimeout(() => { if (S.screen === "done") reset(); }, 8000); }
+  function finish() { S.doneText = ""; const tok = S.session; S.session = null; if (tok) api("kiosk_end_session", { session_token: tok }).catch(() => {}); go("done"); scheduleHome(); }
+
+  $("startOver").onclick = () => reset();
+  document.querySelectorAll(".langs button").forEach((b) => b.onclick = () => { S.lang = b.dataset.lang; render(); });
+
+  // ---------- boot ----------
+  if (!KEY) { S.screen = "setup"; render(); }
+  else { render(); api("kiosk_clinic_info").then((c) => { S.clinic = c; render(); }).catch((e) => { if (e.code === "UNAUTHORISED") { S.screen = "setup"; render(); } }); }
+})();
+</script>
+</body>
+</html>

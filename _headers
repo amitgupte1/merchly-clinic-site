@@ -1,0 +1,13 @@
+/kiosk/*
+  X-Robots-Tag: noindex
+  Cache-Control: no-cache
+/tv/*
+  X-Robots-Tag: noindex
+  Cache-Control: no-cache
+/doctor/*
+  X-Robots-Tag: noindex
+  Cache-Control: no-cache
+/desk/*
+  Cache-Control: no-cache
+  X-Robots-Tag: noindex
+  Referrer-Policy: no-referrer

@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0E4A45">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Clinic Queue">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<title>Clinic Queue</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --porcelain: #F6F8F7; --malachite: #0E4A45; --malachite-2: #13615A; --blush: #EBCFC6; --blush-2: #F5E4DE;
+    --ink: #1B2422; --muted: #5B6B67; --line: #D6DFDC; --amber: #9A5B00; --amber-bg: #FFF2DC; --ok: #2E7A57; --alert: #B23E2C;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; }
+  body { font-family: "Mukta", system-ui, sans-serif; background: var(--porcelain); color: var(--ink); font-size: 17px; line-height: 1.4;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  button { font: inherit; cursor: pointer; }
+  :focus-visible { outline: 3px solid #6FB5AC; outline-offset: 2px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; background: var(--malachite); color: #fff; }
+  .who { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-width: 0; }
+  .who h1 { margin: 0; font-size: 21px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .room { background: var(--blush); color: var(--malachite); border-radius: 8px; padding: 0 8px; font-weight: 600; font-size: 15px; }
+  .meta { display: flex; align-items: center; gap: 14px; font-size: 15px; color: #CFE3DF; white-space: nowrap; }
+  .sound { border: 1px solid rgba(255,255,255,.35); background: transparent; color: #fff; border-radius: 999px; padding: 4px 12px; font-size: 14px; }
+  .sound[aria-pressed="false"] { background: var(--amber-bg); color: var(--amber); border-color: transparent; }
+
+  main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 20px; padding: 20px; max-width: 1280px; margin: 0 auto; }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; padding: 14px; gap: 14px; } }
+  h2 { font-size: 15px; font-weight: 600; color: var(--muted); margin: 0 0 8px; display: flex; justify-content: space-between; }
+  h2 b { color: var(--ink); }
+
+  /* With you now: the one emphasised element */
+  .now { background: var(--blush); border-radius: 20px; padding: 20px 22px; margin-bottom: 20px; display: grid; grid-template-columns: auto 1fr; gap: 6px 20px; align-items: center; }
+  .now .tok { font-size: 64px; line-height: .9; font-weight: 800; color: var(--malachite); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; grid-row: span 2; }
+  .now .name { font-size: 24px; font-weight: 800; line-height: 1.15; }
+  .now .sub { color: #4A3A35; font-size: 16px; }
+  .now .acts { grid-column: 1 / -1; display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+  .now.empty { background: #fff; border: 2px dashed var(--line); grid-template-columns: 1fr; color: var(--muted); text-align: center; padding: 26px; }
+  .now.empty strong { color: var(--ink); display: block; font-size: 19px; }
+
+  .btn { border: 2px solid var(--malachite); background: var(--malachite); color: #fff; border-radius: 12px; padding: 10px 20px; min-height: 52px; font-size: 17px; font-weight: 600; }
+  .btn:active { background: var(--malachite-2); }
+  .btn.quiet { background: #fff; color: var(--malachite); }
+  .btn.big { min-height: 60px; font-size: 19px; padding: 10px 26px; }
+  .btn[disabled] { opacity: .5; }
+
+  .list { display: grid; gap: 10px; }
+  .row { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 14px; align-items: center; }
+  .row.fresh { animation: arrive 2.4s ease-out 1; }
+  @media (prefers-reduced-motion: reduce) { .row.fresh { animation: none; } }
+  @keyframes arrive { 0% { background: var(--blush-2); border-color: var(--blush); } 100% { background: #fff; } }
+  .pill { font-weight: 800; font-size: 19px; color: var(--malachite); background: var(--porcelain); border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px; font-variant-numeric: tabular-nums; grid-row: span 2; align-self: start; }
+  .row .name { font-weight: 600; font-size: 18px; }
+  .row .sub { color: var(--muted); font-size: 15px; grid-column: 2; }
+  .row .btn { grid-row: span 2; }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; grid-column: 2; margin-top: 2px; }
+  .tag { font-size: 13px; border-radius: 999px; padding: 1px 10px; background: var(--porcelain); color: var(--muted); }
+  .tag.warn { background: var(--amber-bg); color: var(--amber); }
+  .tag.new { background: #E6F2EC; color: var(--ok); }
+  .empty-note { color: var(--muted); background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px; text-align: center; }
+
+  aside .row { grid-template-columns: 92px 1fr; }
+  aside .time { white-space: nowrap; }
+  aside .time { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat { margin-top: 18px; color: var(--muted); font-size: 15px; }
+
+  .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: #fff; border-radius: 14px; padding: 14px 20px; font-size: 17px; z-index: 38; max-width: calc(100% - 32px); box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+  .toast.alert { background: var(--malachite); }
+  .sheet-bg { position: fixed; inset: 0; background: rgba(27,36,34,.5); display: grid; place-items: end center; z-index: 36; }
+  @media (min-width: 821px) { .sheet-bg { place-items: center; } }
+  .sheet { background: #fff; border-radius: 20px 20px 0 0; padding: 22px; width: 100%; max-width: 520px; }
+  @media (min-width: 821px) { .sheet { border-radius: 20px; } }
+  .sheet h3 { margin: 0 0 6px; font-size: 21px; }
+  .sheet p { margin: 0 0 18px; color: var(--muted); }
+  .sheet .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .gate { position: fixed; inset: 0; background: rgba(14,74,69,.94); color: #fff; display: grid; place-items: center; text-align: center; padding: 30px; z-index: 40; }
+  .gate h2 { color: #fff; font-size: 26px; display: block; margin-bottom: 8px; }
+  .gate p { color: #CFE3DF; margin: 0 0 22px; max-width: 34ch; }
+  .gate .btn { background: var(--blush); border-color: var(--blush); color: var(--malachite); }
+  .hours { color: var(--muted); font-size: 15px; margin-bottom: 8px; }
+  .away { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .away .when { font-weight: 600; }
+  .away .why { color: var(--muted); font-size: 14px; }
+  .away .warn { color: var(--amber); font-size: 14px; }
+  .linkbtn { background: none; border: 0; color: var(--alert); text-decoration: underline; text-underline-offset: 3px; padding: 8px; font-size: 15px; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .sheet label { display: grid; gap: 4px; font-size: 15px; color: var(--muted); }
+  .sheet label.full { margin-bottom: 14px; }
+  .sheet input { font: inherit; font-size: 17px; color: var(--ink); border: 2px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 50px; width: 100%; }
+  .err { background: #FBE9E6; color: var(--alert); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 15px; }
+  .offline { background: var(--alert); color: #fff; text-align: center; padding: 6px; font-size: 15px; }
+  @media (max-width: 600px) {
+    header { padding: 10px 14px; }
+    .who h1 { font-size: 18px; }
+    #today { display: none; }
+    .now { grid-template-columns: 1fr; padding: 16px; }
+    .now .tok { font-size: 48px; grid-row: auto; }
+    .now .acts .btn { flex: 1 1 100%; }
+    .row { grid-template-columns: auto 1fr; }
+    .row .btn { grid-row: auto; grid-column: 1 / -1; margin-top: 8px; order: 10; }
+    .row .sub, .tags { grid-column: 2; }
+    .pill { grid-row: span 3; }
+  }
+  /* names open the patient record */
+  .open { background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; font-weight: inherit; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
+  .open::after { content: "›"; color: var(--muted); font-weight: 400; font-size: 1.2em; line-height: 1; }
+  .seenrow { display: flex; justify-content: space-between; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; }
+  .seenrow .sub { color: var(--muted); font-size: 14px; }
+
+  /* patient record */
+  .rec { position: fixed; inset: 0; z-index: 25; background: var(--porcelain); overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .rec-head { position: sticky; top: 0; z-index: 2; background: var(--malachite); color: #fff; padding: 10px 20px 0; }
+  .rec-top { display: flex; align-items: center; gap: 14px; }
+  .back { white-space: nowrap; flex: none; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 10px; min-height: 44px; padding: 4px 14px; font-size: 16px; }
+  .rec-id { min-width: 0; }
+  .rec-id h2 { color: #fff; font-size: 22px; font-weight: 800; margin: 0; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rec-id div { color: #CFE3DF; font-size: 15px; }
+  .tabs { display: flex; gap: 4px; margin-top: 10px; overflow-x: auto; }
+  .tab { background: transparent; color: #CFE3DF; border: 0; border-bottom: 3px solid transparent; padding: 8px 14px 10px; font-size: 16px; font-weight: 600; white-space: nowrap; min-height: 44px; }
+  .tab[aria-selected="true"] { color: #fff; border-bottom-color: var(--blush); }
+  .rec-body { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  @media (max-width: 600px) { .rec-head { padding: 8px 12px 0; } .rec-body { padding: 14px; } .rec-id h2 { font-size: 19px; } .rec-id div { font-size: 14px; }
+    .tab { padding: 8px 10px 10px; font-size: 15px; } .preview { max-height: 30vh; } .grid { grid-template-columns: repeat(2, 1fr); } }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; margin-bottom: 14px; }
+  .card h3 { margin: 0 0 10px; font-size: 16px; color: var(--muted); font-weight: 600; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 820px) { .cols { grid-template-columns: 1fr; } }
+  .kv { display: grid; grid-template-columns: minmax(120px, 40%) 1fr; gap: 6px 14px; margin: 0; }
+  .kv dt { color: var(--muted); font-size: 15px; }
+  .kv dd { margin: 0; font-weight: 600; }
+  .kv dd.flag { color: var(--alert); }
+  .alertbar { background: #FBE9E6; color: var(--alert); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-weight: 600; }
+  .consent { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600; }
+  .consent.yes { background: #E6F2EC; color: var(--ok); }
+  .consent.no { background: var(--amber-bg); color: var(--amber); }
+  .plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .plain li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--porcelain); padding-bottom: 8px; }
+  .plain li:last-child { border-bottom: 0; padding-bottom: 0; }
+  .plain .sub { color: var(--muted); font-size: 15px; }
+
+  .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .bar .spacer { flex: 1; }
+  .day { font-size: 15px; font-weight: 600; color: var(--muted); margin: 16px 0 8px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .shot { position: relative; border: 0; padding: 0; background: #E9EEEC; border-radius: 12px; overflow: hidden; aspect-ratio: 3 / 4; }
+  .shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .shot .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 8px 6px; color: #fff; font-size: 13px; text-align: left;
+    background: linear-gradient(transparent, rgba(0,0,0,.65)); }
+  .shot[aria-pressed="true"] { outline: 4px solid var(--malachite); outline-offset: -4px; }
+  .shot .pick { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,.9); border: 2px solid var(--malachite);
+    display: grid; place-items: center; font-weight: 800; color: var(--malachite); font-size: 15px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .chip { border: 2px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 14px; min-height: 44px; font-size: 16px; color: var(--ink); }
+  .chip[aria-pressed="true"] { border-color: var(--malachite); background: var(--malachite); color: #fff; }
+  .sheet.wide { max-width: 720px; max-height: calc(100vh - 40px); overflow-y: auto; }
+  .preview { width: 100%; max-height: 42vh; object-fit: contain; background: #111; border-radius: 12px; margin-bottom: 12px; display: block; }
+  .sheet textarea, .card textarea { font: inherit; font-size: 17px; color: var(--ink); border: 2px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 100%; min-height: 96px; resize: vertical; }
+  .sheet .lbl { font-size: 15px; color: var(--muted); margin: 0 0 6px; }
+
+  .viewer { position: fixed; inset: 0; z-index: 35; background: #0D1312; color: #fff; display: grid; grid-template-rows: auto 1fr auto;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .viewer .vtop, .viewer .vbot { display: flex; align-items: center; gap: 12px; padding: 10px 16px; }
+  .viewer .vtop .spacer { flex: 1; }
+  .viewer .vbot { color: #C9D4D1; font-size: 15px; justify-content: space-between; flex-wrap: wrap; }
+  .viewer .stage { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; min-height: 0; padding: 0 6px; }
+  .viewer figure { margin: 0; display: grid; grid-template-rows: 1fr auto; min-height: 0; }
+  .viewer figure img { width: 100%; height: 100%; object-fit: contain; min-height: 0; }
+  .viewer figcaption { text-align: center; padding: 6px; font-size: 15px; color: #C9D4D1; }
+  .viewer .linkbtn { color: #FFB4A6; }
+  .note { border-bottom: 1px solid var(--porcelain); padding: 12px 0; }
+  .note:last-child { border-bottom: 0; }
+  .note .body { white-space: pre-wrap; }
+  .note .by { color: var(--muted); font-size: 14px; margin-top: 4px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .note .by .linkbtn { color: var(--malachite); padding: 4px 6px; }
+  .appt { display: grid; grid-template-columns: 110px 1fr; gap: 4px 16px; align-items: start; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
+  .appt .when { font-weight: 800; font-size: 18px; color: var(--malachite); }
+  .appt .when span { display: block; font-weight: 400; font-size: 14px; color: var(--muted); }
+  .appt .who { font-size: 18px; font-weight: 700; }
+  .appt .what { color: var(--muted); }
+  .appt.moving { opacity: .6; }
+  @media (max-width: 600px) { .appt { grid-template-columns: 1fr; } }
+  .rx-row { display: grid; grid-template-columns: 2fr 1fr 1.3fr 1.1fr 0.8fr; gap: 8px 10px; padding: 12px 0; border-bottom: 1px solid var(--porcelain); align-items: end; }
+  .rx-row label, .ch-row label { font-size: 13px; color: var(--muted); display: block; }
+  .rx-row input, .ch-row input, .ch-row select { display: block; width: 100%; margin-top: 3px; font: inherit; font-size: 16px; color: var(--ink); border: 2px solid var(--line); border-radius: 10px; padding: 7px 10px; background: #fff; min-height: 44px; }
+  .rx-row .rx-notes { grid-column: 1 / 5; }
+  .rx-row .rx-del { justify-self: end; }
+  .pc-pick { display: block; color: var(--muted); font-size: 15px; margin-bottom: 8px; }
+  .pc-pick select { display: block; margin-top: 4px; font: inherit; font-size: 16px; padding: 8px 10px; border: 2px solid var(--line); border-radius: 10px; background: #fff; min-height: 44px; max-width: 420px; width: 100%; }
+  .pc-steps { margin: 8px 0 0; padding-left: 22px; } .pc-steps li { padding: 8px 0; border-bottom: 1px solid var(--porcelain); }
+  .pc-check { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; font-size: 16px; }
+  .pc-check input { width: 24px; height: 24px; margin: 0; flex: none; accent-color: #0E4A45; }
+  .pc-text label { display: block; font-size: 16px; } .pc-text input { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 16px; border: 2px solid var(--line); border-radius: 10px; padding: 7px 10px; min-height: 44px; }
+  .pc-req { font-size: 12px; color: #8a5a00; background: #fff3d6; border-radius: 6px; padding: 1px 6px; margin-left: 4px; white-space: nowrap; }
+  .pc-count { color: var(--muted); font-size: 14px; align-self: center; } .pc-warn { color: #8a5a00; font-size: 14px; margin: 4px 0 8px; }
+  .pc-state { color: var(--muted); font-size: 14px; margin: 4px 0 8px; } .pc-state.ok { color: #0E4A45; font-weight: 600; }
+  .pc-done { margin: 6px 0; padding-left: 20px; } .pc-done li { margin: 2px 0; }
+  .rx-sent { color: var(--accent, #0E4A45); font-weight: 600; }
+  .viewer .vshare { display: flex; gap: 8px; flex-wrap: wrap; }
+  .rx-list { margin: 0; padding-left: 20px; } .rx-list li { margin: 4px 0; } .rx-list .sub { display: block; color: var(--muted); font-size: 15px; }
+  .ch-row { display: grid; grid-template-columns: 2fr 0.7fr 1fr; gap: 8px 10px; padding: 12px 0; border-bottom: 1px solid var(--porcelain); }
+  .ch-row .ch-note { grid-column: 1 / 3; }
+  .q-row { grid-template-columns: 2fr 0.6fr 1fr 0.7fr; }
+  .q-row .ch-meta { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; }
+  .qcard .qhead { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  .qcard .qnum { font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
+  .qcard .qtotal { font-weight: 700; font-size: 18px; }
+  .qcard .qitems { color: var(--muted); font-size: 15px; margin: 6px 0 10px; }
+  .qstate { display: inline-block; font-size: 13px; font-weight: 700; border-radius: 999px; padding: 3px 10px; margin-left: 8px; vertical-align: 2px; }
+  .qstate.draft { background: var(--porcelain); color: var(--muted); }
+  .qstate.sent { background: #E7F0FA; color: #1F5A8E; }
+  .qstate.accepted { background: #E6F2EC; color: var(--ok); }
+  .qstate.expired { background: #F6EFE2; color: #8A5A12; }
+  .qcard .bar { margin: 0; }
+  .qfields { display: grid; grid-template-columns: 160px 1fr; gap: 10px; margin-top: 12px; }
+  .qfields label { font-size: 13px; color: var(--muted); }
+  .qfields input, .qfields textarea { display: block; width: 100%; margin-top: 3px; font: inherit; font-size: 16px; color: var(--ink); border: 2px solid var(--line); border-radius: 10px; padding: 7px 10px; background: #fff; min-height: 44px; }
+  .qfields textarea { min-height: 72px; resize: vertical; }
+  .ch-row .ch-meta { display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; gap: 2px; text-align: right; }
+  .ch-row .ch-meta .sub { color: var(--muted); font-size: 13px; }
+  .totals { max-width: 320px; margin: 14px 0 0 auto; grid-template-columns: 1fr auto; }
+  .totals dd { text-align: right; } .totals .grand { font-size: 20px; }
+  @media (max-width: 700px) {
+    .rx-row { grid-template-columns: 1fr 1fr; } .rx-row .rx-med, .rx-row .rx-notes { grid-column: 1 / -1; }
+    .ch-row { grid-template-columns: 1fr 1fr; } .ch-row .ch-svc, .ch-row .ch-note, .ch-row .ch-meta { grid-column: 1 / -1; }
+    .q-row { grid-template-columns: 1fr 1fr; } .qfields { grid-template-columns: 1fr; }
+  }
+  .loading { color: var(--muted); padding: 30px; text-align: center; }
+  [hidden] { display: none !important; }
+  .ch-pkg { grid-column: 1 / -1; display: flex; gap: 10px; align-items: flex-start; background: #E6F2EC; color: var(--ok); border-radius: 10px; padding: 8px 12px; margin: 0; font-size: 15px; }
+  .ch-pkg input { width: 22px; height: 22px; flex: none; margin-top: 1px; accent-color: var(--ok); }
+  p.ch-pkg { background: var(--amber-bg, #FFF4E0); color: var(--amber, #8A5A00); }
+  .ba-list { display: grid; gap: 10px; }
+  .ba { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; background: var(--porcelain); border: 2px solid transparent; border-radius: 14px; padding: 8px; font: inherit; color: var(--ink); }
+  .ba:focus-visible { border-color: var(--malachite-2, #13615A); outline: none; }
+  .ba-pics { display: flex; gap: 4px; flex: none; } .ba-pics img, .ba-pics span { width: 54px; height: 72px; object-fit: cover; border-radius: 8px; background: var(--line); }
+  .ba-txt { display: flex; flex-direction: column; } .ba-txt .sub { color: var(--muted); font-size: 14px; }
+  .viewer .wipe { margin: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; gap: 10px; min-height: 0; overflow: hidden; }
+  .viewer .wipe-box { position: relative; width: 300px; height: 400px; touch-action: none; cursor: ew-resize; user-select: none; }
+  .viewer .wipe-box img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 10px; pointer-events: none; }
+  .wipe-line { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); pointer-events: none; }
+  .wipe-line::after { content: "⟷"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #fff; color: #1B2422; border-radius: 50%; width: 34px; height: 34px; display: grid; place-items: center; font-weight: 800; }
+  .wipe-tag { position: absolute; bottom: 10px; background: rgba(0,0,0,.6); color: #fff; font-size: 13px; padding: 3px 8px; border-radius: 6px; pointer-events: none; }
+  .wipe-tag.l { left: 10px; } .wipe-tag.r { right: 10px; }
+  .wipe-range { width: min(420px, 90%); accent-color: #EBCFC6; }
+  .ch-prod { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .ch-prod .prod { display: inline-flex; gap: 6px; align-items: center; background: var(--porcelain); border-radius: 10px; padding: 4px 8px; font-size: 15px; }
+  .ch-prod .prod input { width: 64px; padding: 4px 6px; border: 2px solid var(--line); border-radius: 8px; font: inherit; }
+  .ch-prod select { width: auto; max-width: 100%; padding: 6px 8px; border: 2px dashed var(--line); border-radius: 10px; background: #fff; font: inherit; font-size: 15px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="offline" id="offline" hidden>Not connected. The queue may be out of date.</div>
+<header>
+  <div class="who"><h1 id="docName">Clinic Queue</h1><span class="room" id="room" hidden></span></div>
+  <div class="meta"><span id="today"></span><span id="clock"></span><button class="sound" id="soundBtn" aria-pressed="false">Sound off</button></div>
+</header>
+<main>
+  <section>
+    <h2>With you now</h2>
+    <div id="now"></div>
+    <h2>Waiting <b id="waitCount"></b></h2>
+    <div class="list" id="waiting"></div>
+  </section>
+  <aside>
+    <h2>Still to arrive today <b id="arriveCount"></b></h2>
+    <div class="list" id="toArrive"></div>
+    <div class="stat" id="seen"></div>
+    <button class="btn quiet" id="schedBtn" style="margin-top:18px;width:100%">Tomorrow's appointments</button>
+    <h2 style="margin-top:26px">My days away</h2>
+    <div class="hours" id="hours"></div>
+    <div class="list" id="awayList"></div>
+    <button class="btn quiet" id="awayBtn" style="margin-top:10px;width:100%">Mark me away</button>
+  </aside>
+</main>
+<div class="rec" id="sched" hidden role="dialog" aria-modal="true" aria-labelledby="schedTitle">
+  <div class="rec-head" style="padding-bottom:12px">
+    <div class="rec-top"><button class="back" id="schedBack">‹ Queue</button>
+      <div class="rec-id" style="flex:1"><h2 id="schedTitle">Tomorrow</h2><div id="schedSub"></div></div>
+      <button class="back" id="schedPrev" aria-label="Previous day">‹</button><button class="back" id="schedNext" aria-label="Next day">›</button></div>
+  </div>
+  <div class="rec-body" id="schedBody"><div class="loading">Loading…</div></div>
+</div>
+<div class="rec" id="rec" hidden role="dialog" aria-modal="true" aria-labelledby="recName">
+  <div class="rec-head">
+    <div class="rec-top"><button class="back" id="recBack">‹ Queue</button><div class="rec-id"><h2 id="recName"></h2><div id="recSub"></div></div></div>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="overview" aria-selected="true">Overview</button>
+      <button class="tab" role="tab" data-tab="notes">Notes</button>
+      <button class="tab" role="tab" data-tab="photos">Photos</button>
+      <button class="tab" role="tab" data-tab="procedure">Procedure</button>
+      <button class="tab" role="tab" data-tab="medicines">Medicines</button>
+      <button class="tab" role="tab" data-tab="treatment">Treatment &amp; bill</button>
+      <button class="tab" role="tab" data-tab="quotes">Quotes</button>
+      <button class="tab" role="tab" data-tab="visits">Visits</button>
+    </div>
+  </div>
+  <div class="rec-body" id="recBody"><div class="loading">Opening record…</div></div>
+</div>
+<input type="file" id="camera" accept="image/*" capture="environment" hidden>
+<input type="file" id="gallery" accept="image/*" hidden>
+<div class="sheet-bg" id="photoSheet" hidden><div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="photoTitle">
+  <h3 id="photoTitle">Save photo</h3>
+  <img class="preview" id="photoPreview" alt="Photo to save">
+  <p class="lbl">Area</p><div class="chips" id="areaChips"></div>
+  <p class="lbl">View</p><div class="chips" id="angleChips"></div>
+  <p class="lbl">Note (optional)</p><textarea id="photoNote" maxlength="500" placeholder="e.g. Before first peel" style="min-height:60px"></textarea>
+  <div class="err" id="photoErr" hidden style="margin-top:10px"></div>
+  <div class="acts" style="margin-top:14px"><button class="btn quiet" id="photoCancel">Discard</button><button class="btn" id="photoSave">Save photo</button></div>
+</div></div>
+<div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Photo">
+  <div class="vtop"><button class="back" id="viewerClose">‹ Back</button><span class="spacer"></span><button class="linkbtn" id="viewerRemove">Remove photo</button></div>
+  <div class="stage" id="stage"></div>
+  <div class="vbot" id="viewerInfo"></div>
+</div>
+<div class="sheet-bg" id="removeSheet" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="removeTitle">
+  <h3 id="removeTitle">Remove this photo?</h3><p>It's hidden from this record. The clinic keeps the original file, and the removal and your reason are logged.</p>
+  <label class="full">Reason<input type="text" id="removeReason" maxlength="200" placeholder="e.g. Blurry, wrong patient"></label>
+  <div class="err" id="removeErr" hidden></div>
+  <div class="acts"><button class="btn quiet" id="removeCancel">Keep it</button><button class="btn" id="removeYes">Remove photo</button></div>
+</div></div>
+<div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
+<div class="sheet-bg" id="sheet" hidden><div class="sheet" role="dialog" aria-modal="true"><h3 id="sheetTitle"></h3><p id="sheetText"></p>
+  <div class="acts"><button class="btn quiet" id="sheetNo">Cancel</button><button class="btn" id="sheetYes"></button></div></div></div>
+<div class="sheet-bg" id="awaySheet" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="awayTitle">
+  <h3 id="awayTitle">Mark me away</h3><p>Patients won't be offered appointments with you on these days. Anyone already booked is contacted to move to another day with you.</p>
+  <div class="fields"><label>First day<input type="date" id="awayFrom"></label><label>Last day<input type="date" id="awayTo"></label></div>
+  <label class="full">Reason (optional, only staff see it)<input type="text" id="awayReason" maxlength="200" placeholder="e.g. Conference"></label>
+  <div class="err" id="awayErr" hidden></div>
+  <div class="acts"><button class="btn quiet" id="awayCancel">Cancel</button><button class="btn" id="awaySave">Mark away</button></div></div></div>
+<div class="gate" id="gate" hidden><div><h2 id="gateTitle"></h2><p id="gateText"></p><button class="btn big" id="gateBtn" hidden>Start</button></div></div>
+
+<script>
+(() => {
+  const API = "https://ywmujwgdqizmoszqvvlu.supabase.co/functions/v1/clinic-api/doctor";
+  const RECORD_API = "https://ywmujwgdqizmoszqvvlu.supabase.co/functions/v1/clinic-doctor";
+  const RECORD_ACTIONS = ["doctor_quotes", "doctor_quote_save", "doctor_quote_send", "doctor_quote_cancel", "doctor_doc_pdf", "doctor_care", "doctor_rx_save", "doctor_rx_send", "doctor_procedure", "doctor_procedure_save", "doctor_charges_save", "doctor_schedule", "doctor_patient", "doctor_note_save", "doctor_photo_add", "doctor_photo_get", "doctor_photo_delete", "doctor_photo_share"];
+  const POLL_MS = 5000;
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  // ---- device key ----
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("setup")) { try { localStorage.setItem("clinic_doctor_key", h.get("setup")); } catch (_) {} history.replaceState(null, "", location.pathname); }
+  let KEY = null; try { KEY = localStorage.getItem("clinic_doctor_key"); } catch (_) {}
+  function gate(title, text, btn) {
+    $("gate").hidden = false; $("gateTitle").textContent = title; $("gateText").textContent = text;
+    $("gateBtn").hidden = !btn; if (btn) $("gateBtn").textContent = btn;
+  }
+  if (!KEY) { gate("This device isn't set up yet", "Open the app once with the setup link from the clinic team."); return; }
+
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+  // ---- sound: browsers need one tap first ----
+  let audio = null, soundOn = false;
+  function setSound(on) { soundOn = on; $("soundBtn").setAttribute("aria-pressed", String(on)); $("soundBtn").textContent = on ? "Sound on" : "Sound off"; }
+  function enableSound() {
+    try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); setSound(true); } catch (_) { setSound(false); }
+  }
+  $("soundBtn").onclick = () => soundOn ? setSound(false) : enableSound();
+  function chime() {
+    if (!soundOn || !audio) return;
+    const t0 = audio.currentTime;
+    [[783.99, 0], [1046.5, .22]].forEach(([f, d]) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = "sine"; o.frequency.value = f; o.connect(g); g.connect(audio.destination);
+      g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.3, t0 + d + .02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + .9);
+      o.start(t0 + d); o.stop(t0 + d + 1);
+    });
+  }
+
+  // ---- keep the screen awake while the app is open ----
+  let wake = null;
+  async function keepAwake() { try { if ("wakeLock" in navigator && document.visibilityState === "visible") wake = await navigator.wakeLock.request("screen"); } catch (_) {} }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { keepAwake(); poll(); } });
+
+  // ---- api ----
+  async function api(action, args = {}) {
+    const r = await fetch(RECORD_ACTIONS.includes(action) ? RECORD_API : API, { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": KEY }, body: JSON.stringify({ action, args }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 || r.status === 403) { gate("This device isn't set up correctly", "Ask the clinic team for a new setup link."); throw new Error("auth"); }
+    if (!r.ok || j.ok === false) throw new Error(j?.error?.message || "Something went wrong");
+    return j.result;
+  }
+
+  // ---- ui helpers ----
+  let toastTimer;
+  function toast(text, alert) {
+    const t = $("toast"); t.textContent = text; t.className = "toast" + (alert ? " alert" : ""); t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, alert ? 7000 : 3500);
+  }
+  function confirmSheet(title, text, yes) {
+    return new Promise((res) => {
+      $("sheetTitle").textContent = title; $("sheetText").textContent = text; $("sheetYes").textContent = yes; $("sheet").hidden = false;
+      const done = (v) => { $("sheet").hidden = true; res(v); };
+      $("sheetYes").onclick = () => done(true); $("sheetNo").onclick = () => done(false);
+      $("sheet").onclick = (e) => { if (e.target === $("sheet")) done(false); };
+    });
+  }
+  const mins = (iso) => Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  const who = (p) => [p.age != null ? `${p.age}` : null, p.gender && p.gender !== "undisclosed" ? p.gender[0].toUpperCase() : null].filter(Boolean).join(" ");
+  const first = (n) => String(n || "").split(" ")[0];
+
+  // ---- render ----
+  let state = null, seenVisits = null, busy = false;
+  function render() {
+    const q = state; if (!q) return;
+    $("docName").textContent = q.doctor; $("room").textContent = q.room || ""; $("room").hidden = !q.room; $("today").textContent = q.today;
+    document.title = (q.waiting.length ? `(${q.waiting.length}) ` : "") + "Clinic Queue";
+
+    const c = q.current;
+    $("now").className = "now" + (c ? "" : " empty");
+    $("now").innerHTML = c
+      ? `<div class="tok">${esc(c.token)}</div><div class="name"><button class="open" data-rec-visit="${esc(c.visit_id)}">${esc(c.patient)}</button></div>
+         <div class="sub">${esc([who(c), c.service].filter(Boolean).join(" · "))} · in for ${mins(c.called_at)} min</div>
+         <div class="acts"><button class="btn big" id="doneBtn">Finish consultation</button><button class="btn quiet" id="recallBtn">Call again on TV</button></div>`
+      : `<strong>No one with you</strong>${q.waiting.length ? "Call the next patient when you're ready." : "Patients appear here after they check in."}
+         ${q.waiting.length ? `<div style="margin-top:14px"><button class="btn big" id="nextBtn">Call next: ${esc(q.waiting[0].patient)} (${esc(q.waiting[0].token)})</button></div>` : ""}`;
+
+    $("waitCount").textContent = q.waiting.length || "";
+    $("waiting").innerHTML = q.waiting.length ? q.waiting.map((w, i) => {
+      const waited = mins(w.check_in_at);
+      const tags = [
+        w.first_visit ? `<span class="tag new">First visit</span>` : "",
+        w.forms_pending ? `<span class="tag warn">${w.forms_pending} form${w.forms_pending > 1 ? "s" : ""} pending</span>` : "",
+        waited >= 20 ? `<span class="tag warn">Waiting ${waited} min</span>` : `<span class="tag">Waiting ${waited} min</span>`,
+      ].join("");
+      return `<div class="row${freshIds.has(w.visit_id) ? " fresh" : ""}"><span class="pill">${esc(w.token)}</span>
+        <div class="name"><button class="open" data-rec-visit="${esc(w.visit_id)}">${esc(w.patient)}</button></div>
+        <button class="btn${i ? " quiet" : ""}" data-call="${esc(w.visit_id)}" data-name="${esc(w.patient)}" data-token="${esc(w.token)}">Call in</button>
+        <div class="sub">${esc([who(w), w.service, w.appointment_time ? "booked " + w.appointment_time : "walk-in"].filter(Boolean).join(" · "))}</div>
+        <div class="tags">${tags}</div></div>`;
+    }).join("") : `<div class="empty-note">Nobody waiting.</div>`;
+
+    $("arriveCount").textContent = q.to_arrive.length || "";
+    $("toArrive").innerHTML = q.to_arrive.length ? q.to_arrive.map((a) =>
+      `<div class="row"><span class="time">${esc(a.time)}</span><div><div class="name" style="font-size:16px"><button class="open" data-rec-appt="${esc(a.appointment_id)}">${esc(a.patient)}</button></div><div class="sub" style="grid-column:auto">${esc(a.service)}</div>${arrivalTag(a.arrival)}</div></div>`).join("")
+      : `<div class="empty-note">Everyone booked for today has arrived.</div>`;
+    const seen = q.seen || [];
+    $("seen").innerHTML = seen.length ? `<h2 style="margin-top:8px">Seen today <b>${seen.length}</b></h2><div class="list">${seen.map((v) =>
+      `<div class="seenrow"><button class="open" data-rec-visit="${esc(v.visit_id)}">${esc(v.token)} · ${esc(v.patient)}</button><span class="sub">${esc(v.finished || "")}</span></div>`).join("")}</div>`
+      : `Seen today: ${q.seen_today}`;
+    bind();
+  }
+
+  // What the patient said on the arrival-check call ~30 minutes before.
+  function arrivalTag(r) {
+    if (!r) return "";
+    const t = r.status === "on_the_way" ? ["new", "On the way"] : r.status === "running_late" ? ["warn", `Running late${r.eta ? `, arriving ${r.eta}` : ""}`]
+      : r.status === "not_coming" ? ["warn", "Says not coming"] : r.status === "no_answer" ? ["", "Didn't answer the call"] : null;
+    return t ? `<div class="tags" style="grid-column:auto"><span class="tag ${t[0]}">${esc(t[1])}</span></div>` : "";
+  }
+
+  function bind() {
+    document.querySelectorAll("[data-call]").forEach((b) => b.onclick = () => callIn(b.dataset.call, b.dataset.name, b.dataset.token));
+    if ($("nextBtn")) $("nextBtn").onclick = () => { const w = state.waiting[0]; callIn(w.visit_id, w.patient, w.token); };
+    if ($("doneBtn")) $("doneBtn").onclick = finish;
+    if ($("recallBtn")) $("recallBtn").onclick = recall;
+    document.querySelectorAll("[data-rec-visit]").forEach((b) => b.onclick = () => openRecord({ visit_id: b.dataset.recVisit }));
+    document.querySelectorAll("[data-rec-appt]").forEach((b) => b.onclick = () => openRecord({ appointment_id: b.dataset.recAppt }));
+  }
+
+  async function act(fn) {
+    if (busy) return; busy = true;
+    document.querySelectorAll("main button.btn").forEach((b) => b.disabled = true);
+    try { await fn(); await poll(); } catch (e) { if (e.message !== "auth") toast(e.message); render(); } finally { busy = false; document.querySelectorAll("main button.btn").forEach((b) => b.disabled = false); }
+  }
+  async function callIn(visitId, name, token) {
+    const cur = state.current;
+    if (cur) {
+      const ok = await confirmSheet(`Call ${token} in?`, `This finishes the consultation with ${cur.patient} (${cur.token}) and calls ${name} (${token}) on the waiting-room TV.`, `Finish and call ${token}`);
+      if (!ok) return;
+    }
+    act(async () => { const r = await api("doctor_call", { visit_id: visitId }); toast(`${r.token} called. The waiting-room TV is announcing it.`); });
+  }
+  function finish() { act(async () => { const r = await api("doctor_done", { visit_id: state.current.visit_id }); toast(`Finished ${r.token}.`); }); }
+  function recall() { act(async () => { const r = await api("doctor_recall", { visit_id: state.current.visit_id }); toast(`${r.token} announced again.`); }); }
+
+  // ---- polling and arrival alerts ----
+  let freshIds = new Set(), pollTimer;
+  async function poll() {
+    clearTimeout(pollTimer);
+    try {
+      const q = await api("doctor_queue");
+      $("offline").hidden = true;
+      const ids = new Set(q.waiting.map((w) => w.visit_id));
+      freshIds = new Set();
+      if (seenVisits) {
+        const arrived = q.waiting.filter((w) => !seenVisits.has(w.visit_id));
+        arrived.forEach((w) => freshIds.add(w.visit_id));
+        if (arrived.length) {
+          chime(); if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
+          toast(arrived.length === 1 ? `${arrived[0].patient} has checked in (${arrived[0].token})` : `${arrived.length} patients have checked in`, true);
+        }
+      }
+      seenVisits = new Set([...(seenVisits || []), ...ids]);
+      state = q; if (!busy && $("rec").hidden && $("sched").hidden) render();
+    } catch (e) { if (e.message !== "auth") $("offline").hidden = false; }
+    pollTimer = setTimeout(poll, POLL_MS);
+  }
+
+  // ---- days away ----
+  const DAYS = [["mon","Mon"],["tue","Tue"],["wed","Wed"],["thu","Thu"],["fri","Fri"],["sat","Sat"],["sun","Sun"]];
+  function hoursText(wh) {
+    if (!wh || !Object.keys(wh).length) return "Works the clinic's opening hours.";
+    const parts = []; let run = null;
+    for (const [k, label] of DAYS) {
+      const v = wh[k]; const t = v && v.length ? v.map((x) => x.join("–")).join(", ") : null;
+      if (t && run && run.t === t) run.to = label; else { if (run) parts.push(run); run = t ? { from: label, to: label, t } : null; }
+    }
+    if (run) parts.push(run);
+    return "Usually works " + (parts.map((p) => (p.from === p.to ? p.from : `${p.from}–${p.to}`) + " " + p.t).join("; ") || "no regular days") + ".";
+  }
+  async function loadAway() {
+    try {
+      const r = await api("doctor_away_list");
+      $("hours").textContent = hoursText(r.working_hours);
+      $("awayList").innerHTML = r.away.length ? r.away.map((o) => `<div class="away"><div><div class="when">${esc(o.label)}</div>
+          ${o.reason ? `<div class="why">${esc(o.reason)}</div>` : ""}
+          ${o.bookings ? `<div class="warn">${o.bookings} patient${o.bookings > 1 ? "s" : ""} still to move to another day with you. They've been contacted.</div>` : ""}</div>
+          <button class="linkbtn" data-away="${esc(o.id)}">Remove</button></div>`).join("")
+        : `<div class="empty-note">No days away planned.</div>`;
+      document.querySelectorAll("[data-away]").forEach((b) => b.onclick = async () => {
+        const ok = await confirmSheet("Remove this away period?", "Patients will be offered appointments with you on these days again.", "Remove");
+        if (!ok) return;
+        try { await api("doctor_away_remove", { id: b.dataset.away }); toast("Away period removed."); loadAway(); } catch (e) { toast(e.message); }
+      });
+    } catch (_) {}
+  }
+  const todayISO = () => new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
+  $("awayBtn").onclick = () => {
+    $("awayFrom").value = todayISO(); $("awayTo").value = todayISO(); $("awayFrom").min = $("awayTo").min = todayISO();
+    $("awayReason").value = ""; $("awayErr").hidden = true; $("awaySheet").hidden = false;
+  };
+  $("awayFrom").onchange = () => { if ($("awayTo").value < $("awayFrom").value) $("awayTo").value = $("awayFrom").value; $("awayTo").min = $("awayFrom").value; };
+  $("awayCancel").onclick = () => $("awaySheet").hidden = true;
+  $("awaySave").onclick = async () => {
+    $("awaySave").disabled = true;
+    try {
+      const r = await api("doctor_away_add", { starts_on: $("awayFrom").value, ends_on: $("awayTo").value, reason: $("awayReason").value });
+      $("awaySheet").hidden = true;
+      toast(r.existing_bookings ? `Marked away. ${r.existing_bookings} patient${r.existing_bookings > 1 ? "s are" : " is"} being contacted to move to another day with you.` : "Marked away. No bookings are affected.", true);
+      loadAway();
+    } catch (e) { $("awayErr").textContent = e.message; $("awayErr").hidden = false; }
+    finally { $("awaySave").disabled = false; }
+  };
+  loadAway(); setInterval(loadAway, 300000);
+
+  // ---- patient record ----
+  const AREAS = ["Face", "Forehead", "Under-eyes", "Cheeks", "Nose", "Lips", "Chin", "Jawline", "Neck", "Scalp", "Hands", "Body", "Other"];
+  const ANGLES = ["Front", "Left", "Right", "Left 45°", "Right 45°", "Close-up"];
+  let rec = null, recRef = null, tab = "overview", picking = false, picked = [];
+  let care = null, rxDraft = null, chargeDraft = null, quotes = null, qDraft = null, proc = null, procDraft = null;
+
+  async function openRecord(ref) {
+    recRef = ref; rec = null; care = null; rxDraft = null; chargeDraft = null; quotes = null; qDraft = null; proc = null; procDraft = null; tab = "overview"; picking = false; picked = [];
+    $("rec").hidden = false; $("recName").textContent = ""; $("recSub").textContent = "";
+    $("recBody").innerHTML = `<div class="loading">Opening record…</div>`; setTabs();
+    document.body.style.overflow = "hidden";
+    try {
+      rec = await api("doctor_patient", ref); recRef = { patient_id: rec.patient.patient_id }; drawRecord();
+      await reloadCare(true);
+    }
+    catch (e) { if (e.message !== "auth") $("recBody").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  }
+  async function reloadCare(reset) {
+    try {
+      care = await api("doctor_care", recRef);
+      if (reset || !chargeDraft) chargeDraft = care.today ? care.today.lines.map((l) => ({ service_id: l.service_id, quantity: l.quantity, unit_price: l.unit_price,
+        note: l.package_id ? String(l.note || "").replace(/^Package session \d+ of \d+( · )?/, "") : (l.note || ""), package_id: l.package_id || "", was_pkg: !!l.package_id,
+        products: (l.products || []).map((p) => ({ item_id: p.item_id, qty: Number(p.qty) })) })) : [];
+      if (["medicines", "treatment"].includes(tab) || reset) drawRecord();
+    } catch (e) { if (e.message !== "auth") toast(e.message); }
+  }
+  async function reloadRecord() { try { rec = await api("doctor_patient", recRef); drawRecord(); } catch (e) { toast(e.message); } }
+  function closeRecord() { $("rec").hidden = true; rec = null; if ($("sched").hidden) { document.body.style.overflow = ""; render(); } }
+  $("recBack").onclick = closeRecord;
+  document.querySelectorAll(".tab").forEach((t) => t.onclick = () => { tab = t.dataset.tab; picking = false; picked = []; qDraft = null; setTabs(); drawRecord(); $("rec").scrollTop = 0; });
+  function setTabs() {
+    document.querySelectorAll(".tab").forEach((t) => {
+      t.setAttribute("aria-selected", String(t.dataset.tab === tab));
+      const n = rec ? { photos: rec.photos.length, notes: rec.notes.length, visits: rec.visits.length,
+        medicines: care ? care.prescriptions.length : 0, quotes: quotes ? quotes.length : 0, procedure: proc ? proc.records.length : 0 }[t.dataset.tab] : null;
+      t.textContent = { overview: "Overview", photos: "Photos", notes: "Notes", visits: "Visits", procedure: "Procedure", medicines: "Medicines", treatment: "Treatment & bill", quotes: "Quotes" }[t.dataset.tab] + (n ? ` (${n})` : "");
+    });
+  }
+  const yesNo = (v) => v === true ? `<span class="consent yes">Agreed</span>` : v === false ? `<span class="consent no">Declined</span>` : `<span class="consent no">Not signed yet</span>`;
+
+  function drawRecord() {
+    if (!rec) return;
+    const p = rec.patient;
+    $("recName").textContent = p.name;
+    $("recSub").textContent = [who(p), p.code, rec.today ? `Today ${rec.today.token} · ${rec.today.service || ""}` : null].filter(Boolean).join(" · ");
+    setTabs();
+    const body = $("recBody");
+    if (tab === "overview") body.innerHTML = overviewHtml();
+    if (tab === "photos") body.innerHTML = photosHtml();
+    if (tab === "notes") body.innerHTML = notesHtml();
+    if (tab === "visits") body.innerHTML = visitsHtml();
+    if (tab === "medicines") body.innerHTML = care ? medicinesHtml() : `<div class="loading">Loading…</div>`;
+    if (tab === "treatment") body.innerHTML = care ? treatmentHtml() : `<div class="loading">Loading…</div>`;
+    if (tab === "quotes") { body.innerHTML = care && quotes ? quotesHtml() : `<div class="loading">Loading…</div>`; if (!quotes) loadQuotes(); }
+    if (tab === "procedure") { body.innerHTML = proc ? procedureHtml() : `<div class="loading">Loading…</div>`; if (!proc) loadProcedure(); }
+    bindRecord();
+  }
+
+  function overviewHtml() {
+    const p = rec.patient, h = rec.health, flags = h ? h.answers.filter((a) => a.flag) : [];
+    const allergy = h && h.answers.find((a) => /allerg/i.test(a.question));
+    const allergyReal = allergy && !/^(no|none|nil|na|n\/a|—|-)$/i.test(allergy.answer.replace(/^TEST\s*[–-]?\s*/i, "").trim());
+    return `
+      ${flags.length || allergyReal ? `<div class="alertbar">${[allergyReal ? `Allergies: ${esc(allergy.answer)}` : "", ...flags.map((f) => esc(f.question.replace(/\?$/, "")) + ": yes")].filter(Boolean).join(" · ")}</div>` : ""}
+      ${rec.today && rec.today.booking_notes ? `<div class="card"><h3>Booking note for today</h3>${esc(rec.today.booking_notes)}</div>` : ""}
+      <div class="cols">
+        <div class="card"><h3>Health form${h ? ` · filled ${esc(h.filled_on)}` : ""}</h3>
+          ${h ? `<dl class="kv">${h.answers.map((a) => `<dt>${esc(a.question)}</dt><dd class="${a.flag ? "flag" : ""}">${esc(a.answer)}</dd>`).join("")}</dl>`
+              : `<div class="empty-note" style="border:0;padding:6px 0;text-align:left">Not filled in yet. The kiosk asks for it at check-in.</div>`}
+        </div>
+        <div class="card"><h3>Details</h3><dl class="kv">
+          <dt>Date of birth</dt><dd>${esc(p.date_of_birth || "—")}</dd>
+          <dt>Phone</dt><dd><a href="tel:${esc(p.phone)}" style="color:inherit">${esc(p.phone)}</a></dd>
+          <dt>Patient since</dt><dd>${esc(p.patient_since)}</dd>
+          <dt>Clinical photos</dt><dd>${yesNo(rec.consents.photos)}</dd>
+          <dt>Photos for marketing</dt><dd>${yesNo(rec.consents.marketing)}</dd>
+          ${rec.next_appointment ? `<dt>Next booking</dt><dd>${esc(rec.next_appointment.when)} · ${esc(rec.next_appointment.service)}</dd>` : ""}
+        </dl></div>
+      </div>
+      ${p.desk_notes ? `<div class="card"><h3>Front desk notes</h3><div style="white-space:pre-wrap">${esc(p.desk_notes)}</div></div>` : ""}
+      ${rec.notes.length ? `<div class="card"><h3>Latest note</h3><div class="note" style="padding:0"><div class="body">${esc(rec.notes[0].body)}</div>
+        <div class="by">${esc(rec.notes[0].author)} · ${esc(rec.notes[0].written)}</div></div></div>` : ""}
+      <div class="card"><h3>Signed forms</h3>${rec.forms.length ? `<ul class="plain">${rec.forms.map((f) => `<li><span>${esc(f.title)}</span><span class="sub">${esc(f.signed_on)}</span></li>`).join("")}</ul>`
+        : `<span class="sub" style="color:var(--muted)">None yet.</span>`}</div>`;
+  }
+
+  function photosHtml() {
+    const canShoot = rec.consents.photos === true;
+    const bar = `<div class="bar">
+      ${canShoot ? `<button class="btn big" id="shootBtn">Take photo</button><button class="btn quiet" id="pickBtn">Choose from gallery</button>` : ""}
+      <span class="spacer"></span>
+      ${rec.photos.length > 1 ? (picking
+        ? `<span class="sub" style="color:var(--muted)">${picked.length ? `${picked.length} of 2 chosen` : "Choose 2 photos"}</span><button class="btn quiet" id="compareCancel">Cancel</button><button class="btn" id="compareGo" ${picked.length === 2 ? "" : "disabled"}>Compare</button>`
+        : `<button class="btn quiet" id="compareBtn">Compare two</button>`) : ""}
+    </div>`;
+    const noConsent = canShoot ? "" : `<div class="alertbar" style="background:var(--amber-bg);color:var(--amber)">${rec.consents.photos === false ? "This patient declined clinical photos." : "This patient hasn't signed the photo consent yet."} Ask them to sign it at the kiosk before taking photos.</div>`;
+    if (!rec.photos.length) return noConsent + bar + `<div class="empty-note">No photos yet.${canShoot ? " Take the first one to start a before-and-after record." : ""}</div>`;
+    // Before & after: for each body area and angle with 2+ photos, first vs latest
+    const groups = {}; rec.photos.forEach((ph) => { const k = `${(ph.area || "").toLowerCase()}|${(ph.angle || "").toLowerCase()}`; (groups[k] = groups[k] || []).push(ph); });
+    const ba = Object.values(groups).filter((g) => g.length > 1).map((g) => { g.sort((x, y) => Date.parse(x.taken_at) - Date.parse(y.taken_at));
+      const a = g[0], b = g[g.length - 1], days = Math.round((Date.parse(b.taken_at) - Date.parse(a.taken_at)) / 864e5);
+      const gap = days >= 60 ? `${Math.round(days / 30.4)} months` : days >= 14 ? `${Math.round(days / 7)} weeks` : `${days} day${days === 1 ? "" : "s"}`;
+      return `<button class="ba" data-ba="${esc(a.photo_id)},${esc(b.photo_id)}"><span class="ba-pics">${[a, b].map((p) => p.thumbnail_url ? `<img src="${esc(p.thumbnail_url)}" alt="">` : "<span></span>").join("")}</span>
+        <span class="ba-txt"><strong>${esc([a.area, a.angle].filter(Boolean).join(" · ") || "Photo")}</strong><span class="sub">${esc(a.taken)} → ${esc(b.taken)} · ${gap} apart${g.length > 2 ? ` · ${g.length} photos` : ""}</span></span></button>`; });
+    const byId = (id) => rec.photos.find((p) => p.photo_id === id);
+    const sent = (rec.photo_shares || []).filter((x) => byId(x.before_id) && byId(x.after_id));
+    const sentHtml = sent.length ? `<p class="lbl" style="margin-top:14px">Sent to the patient</p><div class="ba-list">${sent.map((x) => { const a = byId(x.before_id), b = byId(x.after_id);
+      return `<button class="ba" data-ba="${esc(a.photo_id)},${esc(b.photo_id)}"><span class="ba-pics">${[a, b].map((p) => p.thumbnail_url ? `<img src="${esc(p.thumbnail_url)}" alt="">` : "<span></span>").join("")}</span>
+        <span class="ba-txt"><strong>${esc(a.taken)} → ${esc(b.taken)}</strong><span class="sub rx-sent">Sent on WhatsApp ${esc(x.sent)}${x.by ? " by " + esc(x.by) : ""}</span></span></button>`; }).join("")}</div>` : "";
+    const baHtml = (ba.length || sent.length) && !picking ? `<div class="card"><h3>Before &amp; after</h3>${ba.length ? `<div class="ba-list">${ba.join("")}</div>` : ""}${sentHtml}
+      <p class="sub" style="margin:10px 0 0;color:var(--muted)">Open one to compare, then send it to the patient as a watermarked PDF.</p></div>` : "";
+    const days = []; rec.photos.forEach((ph) => { const d = days.find((x) => x.taken === ph.taken); d ? d.items.push(ph) : days.push({ taken: ph.taken, items: [ph] }); });
+    return noConsent + bar + baHtml + days.map((d) => `<div class="day">${esc(d.taken)}${d.items[0].service ? " · " + esc(d.items[0].service) : ""}</div><div class="grid">${d.items.map((ph) => {
+      const i = picked.indexOf(ph.photo_id);
+      return `<button class="shot" data-photo="${esc(ph.photo_id)}" ${picking ? `aria-pressed="${i >= 0}"` : ""} aria-label="${esc([ph.area, ph.angle, d.taken].filter(Boolean).join(", "))}">
+        ${ph.thumbnail_url ? `<img src="${esc(ph.thumbnail_url)}" alt="" loading="lazy">` : ""}
+        <span class="cap">${esc([ph.area, ph.angle].filter(Boolean).join(" · ") || "Photo")}</span>
+        ${picking && i >= 0 ? `<span class="pick">${i + 1}</span>` : ""}</button>`;
+    }).join("")}</div>`).join("");
+  }
+
+  function notesHtml() {
+    return `<div class="card"><h3>Add a note${rec.today ? " for today's visit" : ""}</h3>
+        <textarea id="noteNew" maxlength="4000" placeholder="Findings, treatment given, settings used, advice…"></textarea>
+        <div class="bar" style="margin:10px 0 0"><span class="spacer"></span><button class="btn" id="noteSave">Save note</button></div></div>
+      <div class="card"><h3>Notes</h3>${rec.notes.length ? rec.notes.map((n) => `<div class="note" data-note="${esc(n.note_id)}">
+          <div class="body">${esc(n.body)}</div>
+          <div class="by">${esc(n.author)} · ${esc(n.written)}${n.edited ? " · edited" : ""}${n.mine ? ` <button class="linkbtn" data-edit="${esc(n.note_id)}">Edit</button>` : ""}</div></div>`).join("")
+        : `<span style="color:var(--muted)">No notes yet.</span>`}</div>`;
+  }
+
+  function visitsHtml() {
+    return `<div class="card"><h3>Visits</h3>${rec.visits.length ? `<ul class="plain">${rec.visits.map((v) =>
+      `<li><span>${esc(v.service)}<br><span class="sub">${esc(v.doctor || "")}</span></span><span class="sub">${esc(v.date)}</span></li>`).join("")}</ul>`
+      : `<span style="color:var(--muted)">This is their first visit.</span>`}</div>
+      ${rec.next_appointment ? `<div class="card"><h3>Next booking</h3>${esc(rec.next_appointment.when)} · ${esc(rec.next_appointment.service)} · ${esc(rec.next_appointment.doctor)}</div>` : ""}`;
+  }
+
+  // ---- Medicines ----
+  const HOW_OFTEN = ["Once daily (morning)", "Once daily (night)", "Twice daily", "Three times daily", "Every 3 hours", "Once a week", "As needed"];
+  const WHEN = ["After food", "Before food", "With food", "At bedtime", "On the skin", "—"];
+  const rupees = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  const blankMed = () => ({ medicine: "", strength: "", how: "", when: "", days: "", notes: "" });
+  function medicinesHtml() {
+    if (!rxDraft) rxDraft = { items: [blankMed()], advice: "" };
+    const opts = (list) => list.map((v) => `<option value="${esc(v)}">`).join("");
+    return `<datalist id="medNames">${opts(care.medicine_names)}</datalist><datalist id="howList">${opts(HOW_OFTEN)}</datalist><datalist id="whenList">${opts(WHEN)}</datalist>
+      <div class="card"><h3>New prescription${rec.today ? " for today's visit" : ""}</h3>
+        <div class="rx-rows">${rxDraft.items.map((m, i) => `<div class="rx-row" data-i="${i}">
+          <label class="rx-med">Medicine<input list="medNames" data-f="medicine" value="${esc(m.medicine)}" placeholder="Name of the medicine or product" autocomplete="off"></label>
+          <label>Strength<input data-f="strength" value="${esc(m.strength)}" placeholder="e.g. 15%, 500 mg"></label>
+          <label>How often<input list="howList" data-f="how" value="${esc(m.how)}" placeholder="e.g. Twice daily"></label>
+          <label>When<input list="whenList" data-f="when" value="${esc(m.when)}" placeholder="e.g. After food"></label>
+          <label>For<input data-f="days" value="${esc(m.days)}" placeholder="e.g. 30 days"></label>
+          <label class="rx-notes">Instructions<input data-f="notes" value="${esc(m.notes)}" placeholder="e.g. Thin layer on cheeks"></label>
+          ${rxDraft.items.length > 1 ? `<button class="linkbtn rx-del" data-del="${i}" aria-label="Remove this medicine">Remove</button>` : ""}
+        </div>`).join("")}</div>
+        <button class="btn quiet" id="rxAdd" style="margin-top:6px">Add another medicine</button>
+        <label style="display:block;margin-top:14px;color:var(--muted);font-size:15px">Advice (optional)<textarea id="rxAdvice" maxlength="2000" placeholder="e.g. Avoid sun and heat for a week. Review in 4 weeks.">${esc(rxDraft.advice)}</textarea></label>
+        <div class="bar" style="margin:10px 0 0"><span class="spacer"></span><button class="btn quiet" id="rxSave">Save only</button><button class="btn" id="rxSaveSend">Save and send on WhatsApp</button></div></div>
+      <div class="card"><h3>Prescriptions</h3>${care.prescriptions.length ? care.prescriptions.map((r) => `<div class="note">
+          <ul class="rx-list">${r.items.map((m) => `<li><strong>${esc(m.medicine)}</strong>${m.strength ? " " + esc(m.strength) : ""}
+            <span class="sub">${esc([m.how, m.when && m.when !== "—" ? m.when : null, m.days ? "for " + m.days : null].filter(Boolean).join(" · "))}${m.notes ? ` — ${esc(m.notes)}` : ""}</span></li>`).join("")}</ul>
+          ${r.advice ? `<div class="body" style="margin-top:4px">Advice: ${esc(r.advice)}</div>` : ""}
+          <div class="by">${r.rx_number ? esc(r.rx_number) + " · " : ""}${esc(r.doctor)} · ${esc(r.written)}${r.sent ? ` · <span class="rx-sent">Sent on WhatsApp ${esc(r.sent)}</span>` : ""}</div>
+          <div class="by"><button class="linkbtn" data-rxpdf="${esc(r.rx_id)}">PDF</button><button class="linkbtn" data-rxsend="${esc(r.rx_id)}">${r.sent ? "Send again" : "Send on WhatsApp"}</button><button class="linkbtn" data-print="${esc(r.rx_id)}">Quick print</button><button class="linkbtn" data-repeat="${esc(r.rx_id)}">Repeat</button></div></div>`).join("")
+        : `<span style="color:var(--muted)">No prescriptions yet.</span>`}</div>`;
+  }
+  function readRx() {
+    document.querySelectorAll(".rx-row").forEach((row) => { const m = rxDraft.items[+row.dataset.i];
+      row.querySelectorAll("[data-f]").forEach((inp) => m[inp.dataset.f] = inp.value); });
+    if ($("rxAdvice")) rxDraft.advice = $("rxAdvice").value;
+  }
+  function printRx(r) {
+    const p = rec.patient, doc = state ? state.doctor : "";
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Prescription</title><style>
+      body{font-family:system-ui,sans-serif;color:#111;margin:32px;font-size:15px} h1{font-size:20px;margin:0} .muted{color:#555}
+      .head{display:flex;justify-content:space-between;border-bottom:2px solid #0E4A45;padding-bottom:10px;margin-bottom:16px}
+      table{width:100%;border-collapse:collapse;margin-top:10px} th,td{text-align:left;padding:8px;border-bottom:1px solid #ccc;vertical-align:top} th{font-size:13px;color:#555}
+      .rx{font-size:26px;font-weight:700;color:#0E4A45;margin:14px 0 0} .sign{margin-top:60px;text-align:right}</style></head><body>
+      <div class="head"><div><h1>${esc(doc)}</h1><div class="muted">${esc(state && state.room ? state.room : "")}</div></div>
+        <div style="text-align:right"><strong>${esc(p.name)}</strong><div class="muted">${esc([who(p), p.code].filter(Boolean).join(" · "))}</div><div class="muted">${esc(r.written)}</div></div></div>
+      <div class="rx">℞</div>
+      <table><thead><tr><th>#</th><th>Medicine</th><th>How often</th><th>When</th><th>For</th><th>Instructions</th></tr></thead><tbody>
+      ${r.items.map((m, i) => `<tr><td>${i + 1}</td><td><strong>${esc(m.medicine)}</strong> ${esc(m.strength || "")}</td><td>${esc(m.how || "")}</td><td>${esc(m.when && m.when !== "—" ? m.when : "")}</td><td>${esc(m.days || "")}</td><td>${esc(m.notes || "")}</td></tr>`).join("")}
+      </tbody></table>${r.advice ? `<p><strong>Advice:</strong> ${esc(r.advice)}</p>` : ""}
+      <div class="sign">______________________<br>${esc(doc)}</div></body></html>`;
+    const f = document.createElement("iframe"); f.style.cssText = "position:fixed;width:0;height:0;border:0;right:0;bottom:0"; document.body.appendChild(f);
+    f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
+    setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 2000); }, 300);
+  }
+
+  // ---- Treatment & bill ----
+  function chargeTotals() {
+    let sub = 0, gst = 0;
+    chargeDraft.forEach((l) => { const t = care.treatments.find((x) => x.service_id === l.service_id); const amt = l.package_id ? 0 : (Number(l.quantity) || 0) * (Number(l.unit_price) || 0);
+      sub += amt; gst += amt * ((t ? t.gst_rate : 18) || 0) / 100; });
+    return { sub, gst, total: sub + gst };
+  }
+  // Active package for a treatment (paid, sessions left) or one still waiting for payment.
+  const pkgFor = (serviceId) => (care.packages || []).find((k) => k.service_id === serviceId && k.status === "active")
+    || (care.packages || []).find((k) => k.service_id === serviceId && k.status === "awaiting_payment");
+  function pkgLeft(k) { // sessions left if this visit's own saved use is given back
+    return k.sessions_left + chargeDraft.filter((l) => l.was_pkg && l.package_id === k.package_id).length;
+  }
+  function pkgCard() {
+    const P = (care.packages || []).filter((k) => ["active", "awaiting_payment"].includes(k.status));
+    if (!P.length) return "";
+    return `<div class="card"><h3>Packages</h3><ul class="plain">${P.map((k) => `<li><span><strong>${esc(k.service)}</strong><br><span class="sub">${k.status === "active"
+      ? `${k.sessions_used} of ${k.sessions_total} used · valid until ${esc(k.expires)}` : "Bill not paid yet, so sessions can't be used"}</span></span>
+      <span class="${k.status === "active" ? "" : "sub"}">${k.status === "active" ? `${k.sessions_left} left` : "Unpaid"}</span></li>`).join("")}</ul></div>`;
+  }
+  function treatmentHtml() {
+    const t = care.today, history = care.history.length ? `<div class="card"><h3>Earlier treatments</h3><ul class="plain">${care.history.map((h) =>
+      `<li><span>${esc(h.items)}<br><span class="sub">${esc(h.doctor || "")}</span></span><span class="sub" style="text-align:right">${esc(h.date)}<br>${rupees(h.total)}</span></li>`).join("")}</ul></div>` : "";
+    if (!t) return `<div class="alertbar" style="background:var(--amber-bg);color:var(--amber)">You can add treatments once the patient has checked in with you today.</div>` + history;
+    if (t.status === "billed") return `<div class="card"><h3>Today's treatments · billed</h3><ul class="plain">${t.lines.map((l) =>
+        `<li><span>${esc(l.description)}${Number(l.quantity) !== 1 ? ` × ${Number(l.quantity)}` : ""}${l.note ? `<br><span class="sub">${esc(l.note)}</span>` : ""}</span><span>${rupees(l.amount)}</span></li>`).join("")}</ul>
+        <p style="margin:12px 0 0">The front desk has made bill ${esc(t.invoice.number)} for ${rupees(t.invoice.total)} (${t.invoice.status === "paid" ? "paid" : "not paid yet"}). To change it, ask the front desk.</p></div>` + history;
+    const groups = {}; care.treatments.forEach((x) => (groups[x.category || "Other"] = groups[x.category || "Other"] || []).push(x));
+    const select = (l, i) => `<select data-i="${i}" data-f="service_id" aria-label="Treatment"><option value="">Choose a treatment…</option>${Object.entries(groups).map(([g, list]) =>
+      `<optgroup label="${esc(g[0].toUpperCase() + g.slice(1))}">${list.map((x) => `<option value="${esc(x.service_id)}" ${x.service_id === l.service_id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</optgroup>`).join("")}</select>`;
+    const tot = chargeTotals();
+    return pkgCard() + `${t.status === "sent" ? `<div class="alertbar" style="background:#E6F2EC;color:var(--ok)">Sent to the front desk at ${esc(t.sent_at)}. You can still change it until they make the bill.</div>` : ""}
+      <div class="card"><h3>Today's treatments</h3>
+        <div class="ch-rows">${chargeDraft.map((l, i) => { const sv = care.treatments.find((x) => x.service_id === l.service_id);
+          const range = sv ? (Number(sv.price_min) === Number(sv.price_max) ? `Usual price ${rupees(sv.price_min)}` : `Usual ${rupees(sv.price_min)}–${rupees(sv.price_max)}`) : "";
+          return `<div class="ch-row">
+            <label class="ch-svc">Treatment${select(l, i)}</label>
+            <label>Quantity<input type="number" inputmode="decimal" min="1" max="100" step="1" data-i="${i}" data-f="quantity" value="${esc(l.quantity)}"></label>
+            <label>Price each (₹)<input type="number" inputmode="decimal" min="0" step="1" data-i="${i}" data-f="unit_price" value="${esc(l.package_id ? 0 : (l.unit_price ?? ""))}" ${l.package_id ? "disabled" : ""}></label>
+            <label class="ch-note">Note (optional)<input data-i="${i}" data-f="note" maxlength="200" value="${esc(l.note || "")}" placeholder="e.g. 2 syringes, lips"></label>
+            ${(() => { const k = l.service_id && pkgFor(l.service_id); if (!k) return "";
+              if (k.status !== "active") return `<p class="ch-pkg sub">This patient has a ${esc(k.service)} package, but its bill isn't paid yet. Charge as usual or ask the front desk.</p>`;
+              const left = pkgLeft(k);
+              return left > 0 || l.package_id ? `<label class="ch-pkg"><input type="checkbox" data-pkg="${i}" data-k="${esc(k.package_id)}" ${l.package_id ? "checked" : ""}>
+                Use package: ${left} of ${k.sessions_total} session${k.sessions_total === 1 ? "" : "s"} left, valid until ${esc(k.expires)}. No charge for this session.</label>`
+                : `<p class="ch-pkg sub">The ${esc(k.service)} package has no sessions left.</p>`; })()}
+            ${(care.stock_items || []).length && l.service_id ? `<div class="ch-prod"><span class="sub">Products used</span>
+              ${(l.products || []).map((p, j) => { const it = care.stock_items.find((x) => x.item_id === p.item_id) || { name: "Item", unit: "" };
+                return `<span class="prod"><input type="number" inputmode="decimal" min="0" step="any" value="${esc(p.qty)}" data-pq="${i}:${j}" aria-label="Amount of ${esc(it.name)}">
+                  <span>${esc(it.unit)} · ${esc(it.name)}</span><button class="linkbtn" data-prm="${i}:${j}" aria-label="Remove ${esc(it.name)}">✕</button></span>`; }).join("")}
+              <select data-padd="${i}" aria-label="Add a product used"><option value="">+ Add a product…</option>${care.stock_items.filter((x) => !(l.products || []).some((p) => p.item_id === x.item_id))
+                .map((x) => `<option value="${esc(x.item_id)}">${esc(x.name)} (${Number(x.qty)} ${esc(x.unit)} left)</option>`).join("")}</select></div>` : ""}
+            <div class="ch-meta"><span class="sub">${esc(range)}</span><span><strong>${l.package_id ? "Package" : rupees((Number(l.quantity) || 0) * (Number(l.unit_price) || 0))}</strong>
+              <button class="linkbtn" data-chdel="${i}">Remove</button></span></div></div>`; }).join("") || `<p style="color:var(--muted);margin:0">No treatments added yet.</p>`}</div>
+        <button class="btn quiet" id="chAdd" style="margin-top:8px">Add a treatment</button>
+        <dl class="kv totals"><dt>Before GST</dt><dd>${rupees(tot.sub)}</dd><dt>GST</dt><dd>${rupees(tot.gst)}</dd><dt>Total</dt><dd class="grand">${rupees(tot.total)}</dd></dl>
+        <p style="color:var(--muted);font-size:14px;margin:6px 0 0">The front desk can add a discount when they make the bill.</p>
+        <div class="bar" style="margin:12px 0 0"><span class="spacer"></span><button class="btn quiet" id="chDraft">Save without sending</button>
+          <button class="btn" id="chSend" ${chargeDraft.length ? "" : "disabled"}>${t.status === "sent" ? "Update the front desk" : "Send to front desk for billing"}</button></div></div>` + history;
+  }
+  async function saveCharges(submit) {
+    const bad = chargeDraft.find((l) => !l.service_id); if (bad) return toast("Choose a treatment on every line, or remove the empty one.");
+    if (chargeDraft.some((l) => l.package_id && Number(l.quantity) !== 1)) return toast("A package line covers one session. Set quantity to 1, or untick Use package.");
+    const btn = submit ? $("chSend") : $("chDraft"); if (btn) btn.disabled = true;
+    try {
+      const r = await api("doctor_charges_save", { ...recRef, submit, lines: chargeDraft.map((l) => ({ service_id: l.service_id, quantity: l.quantity,
+        unit_price: l.package_id ? 0 : l.unit_price, note: l.note, package_id: l.package_id || undefined,
+        products: (l.products || []).filter((p) => Number(p.qty) > 0) })) });
+      toast(r.sent ? `Sent to the front desk: ${rupees(r.total)}.` : "Saved. Not sent to the front desk yet.");
+      await reloadCare(true);
+    } catch (e) { if (e.message !== "auth") toast(e.message); if (btn) btn.disabled = false; }
+  }
+
+  // ---- Procedure checklist ----
+  async function loadProcedure() {
+    try { proc = await api("doctor_procedure", recRef); if (tab === "procedure") drawRecord(); else setTabs(); }
+    catch (e) { if (e.message !== "auth") toast(e.message); }
+  }
+  function startProc(serviceId) {
+    const t = proc.treatments.find((x) => x.service_id === serviceId);
+    if (!t) { procDraft = null; return; }
+    const today = proc.records.find((r) => r.today && r.service_id === serviceId);
+    const steps = today ? today.steps : t.steps;
+    procDraft = { service_id: serviceId, steps, note: today ? today.note || "" : "", existing: !!today, complete: today ? today.complete : false,
+      values: steps.map((st) => ({ done: !!st.done, value: st.value || "" })) };
+  }
+  function procedureHtml() {
+    if (!proc.treatments.length) return `<div class="card"><h3>Procedure checklist</h3><p style="color:var(--muted)">No treatment has a checklist yet. An admin can add one in the desk's Treatments tab.</p></div>`;
+    if (!procDraft) startProc(proc.today_service_id && proc.treatments.some((t) => t.service_id === proc.today_service_id) ? proc.today_service_id : proc.treatments[0].service_id);
+    const d = procDraft;
+    const req = d.steps.filter((st) => st.required).length;
+    const reqDone = d.steps.filter((st, i) => st.required && (st.kind === "text" ? d.values[i].value.trim() : d.values[i].done)).length;
+    const hist = proc.records.filter((r) => !(r.today && r.service_id === d.service_id));
+    return `<div class="card"><h3>Procedure checklist${proc.visit_id ? " for today's visit" : ""}</h3>
+        <label class="pc-pick">Treatment<select id="pcSvc">${proc.treatments.map((t) => `<option value="${esc(t.service_id)}" ${t.service_id === d.service_id ? "selected" : ""}>${esc(t.name)}${t.service_id === proc.today_service_id ? " (today)" : ""}</option>`).join("")}</select></label>
+        ${!proc.visit_id ? `<p class="pc-warn">This patient isn't checked in with you today, so this is saved as a separate record.</p>` : ""}
+        ${d.existing ? `<p class="pc-state ${d.complete ? "ok" : ""}">${d.complete ? "Completed and saved." : "Saved as in progress."} You can still change it.</p>` : ""}
+        <ol class="pc-steps">${d.steps.map((st, i) => st.kind === "text"
+          ? `<li class="pc-text"><label>${esc(st.label)}${st.required ? ` <span class="pc-req">required</span>` : ""}<input data-pcv="${i}" value="${esc(d.values[i].value)}" maxlength="300" autocomplete="off"></label></li>`
+          : `<li><label class="pc-check"><input type="checkbox" data-pcd="${i}" ${d.values[i].done ? "checked" : ""}><span>${esc(st.label)}${st.required ? ` <span class="pc-req">required</span>` : ""}</span></label></li>`).join("")}</ol>
+        <label style="display:block;margin-top:12px;color:var(--muted);font-size:15px">Notes (optional)<textarea id="pcNote" maxlength="2000" placeholder="Anything else about this session">${esc(d.note)}</textarea></label>
+        <div class="bar" style="margin:10px 0 0"><span class="pc-count">${reqDone} of ${req} required steps done</span><span class="spacer"></span>
+          <button class="btn quiet" id="pcSave">Save progress</button><button class="btn" id="pcDone">Mark complete</button></div></div>
+      <div class="card"><h3>Earlier procedures</h3>${hist.length ? hist.map((r) => `<div class="note"><div><strong>${esc(r.service)}</strong> <span class="tag ${r.complete ? "new" : "warn"}">${r.complete ? "Complete" : "In progress"}</span></div>
+          <ul class="pc-done">${r.steps.filter((st) => st.done).map((st) => `<li>${esc(st.label)}${st.value ? `: <strong>${esc(st.value)}</strong>` : ""}</li>`).join("")}</ul>
+          ${r.steps.some((st) => !st.done) ? `<div class="sub" style="color:var(--muted)">Not done: ${esc(r.steps.filter((st) => !st.done).map((st) => st.label).join("; "))}</div>` : ""}
+          ${r.note ? `<div class="body" style="margin-top:4px">${esc(r.note)}</div>` : ""}
+          <div class="by">${esc(r.doctor)} · ${esc(r.date)}</div></div>`).join("") : `<span style="color:var(--muted)">No earlier procedures recorded.</span>`}</div>`;
+  }
+  function bindProcedure() {
+    if (tab !== "procedure" || !proc || !procDraft) return;
+    $("pcSvc").onchange = () => { startProc($("pcSvc").value); drawRecord(); };
+    const count = () => { const d = procDraft, req = d.steps.filter((st) => st.required).length;
+      const done = d.steps.filter((st, i) => st.required && (st.kind === "text" ? d.values[i].value.trim() : d.values[i].done)).length;
+      document.querySelector(".pc-count").textContent = `${done} of ${req} required steps done`; };
+    document.querySelectorAll("[data-pcd]").forEach((b) => b.onchange = () => { procDraft.values[+b.dataset.pcd].done = b.checked; count(); });
+    document.querySelectorAll("[data-pcv]").forEach((b) => b.oninput = () => { procDraft.values[+b.dataset.pcv].value = b.value; count(); });
+    $("pcNote").oninput = () => { procDraft.note = $("pcNote").value; };
+    const save = async (complete) => {
+      document.querySelectorAll("[data-pcv]").forEach((b) => { procDraft.values[+b.dataset.pcv].value = b.value; });
+      procDraft.note = $("pcNote").value;
+      $("pcSave").disabled = true; $("pcDone").disabled = true;
+      try {
+        await api("doctor_procedure_save", { ...recRef, service_id: procDraft.service_id, values: procDraft.values, note: procDraft.note, complete });
+        toast(complete ? "Procedure marked complete." : "Progress saved.");
+        const keep = procDraft.service_id; proc = await api("doctor_procedure", recRef); startProc(keep); drawRecord();
+      } catch (e) { if (e.message !== "auth") toast(e.message); $("pcSave").disabled = false; $("pcDone").disabled = false; }
+    };
+    $("pcSave").onclick = () => save(false);
+    $("pcDone").onclick = () => save(true);
+  }
+
+  // ---- Quotes ----
+  const Q_LABEL = { draft: "Draft", sent: "Sent", accepted: "Accepted", expired: "Expired" };
+  async function loadQuotes() {
+    try { const r = await api("doctor_quotes", recRef); quotes = r.quotes; if (tab === "quotes") drawRecord(); else setTabs(); }
+    catch (e) { if (e.message !== "auth") toast(e.message); }
+  }
+  function blankQuote() { return { quotation_id: null, valid_days: 15, notes: "", items: [{ service_id: "", quantity: 1, unit_price: "", discount_pct: 0 }] }; }
+  function quoteTotals() {
+    let gross = 0, disc = 0, gst = 0;
+    qDraft.items.forEach((l) => { const sv = care.treatments.find((x) => x.service_id === l.service_id);
+      const g = (Number(l.quantity) || 0) * (Number(l.unit_price) || 0), d = g * (Number(l.discount_pct) || 0) / 100;
+      gross += g; disc += d; gst += (g - d) * ((sv ? sv.gst_rate : 18) || 0) / 100; });
+    return { gross, disc, gst, total: gross - disc + gst };
+  }
+  function treatmentSelect(l, i) {
+    const groups = {}; care.treatments.forEach((x) => (groups[x.category || "Other"] = groups[x.category || "Other"] || []).push(x));
+    return `<select data-i="${i}" data-f="service_id" aria-label="Treatment"><option value="">Choose a treatment…</option>${Object.entries(groups).map(([g, list]) =>
+      `<optgroup label="${esc(g[0].toUpperCase() + g.slice(1))}">${list.map((x) => `<option value="${esc(x.service_id)}" ${x.service_id === l.service_id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</optgroup>`).join("")}</select>`;
+  }
+  function quotesHtml() {
+    if (qDraft) {
+      const tot = quoteTotals();
+      return `<div class="card"><h3>${qDraft.quotation_id ? "Edit draft quotation" : "New quotation"}</h3>
+        <div class="ch-rows">${qDraft.items.map((l, i) => { const sv = care.treatments.find((x) => x.service_id === l.service_id);
+          const range = sv ? (Number(sv.price_min) === Number(sv.price_max) ? `Usual price ${rupees(sv.price_min)}` : `Usual ${rupees(sv.price_min)}–${rupees(sv.price_max)}`) : "";
+          const net = (Number(l.quantity) || 0) * (Number(l.unit_price) || 0) * (1 - (Number(l.discount_pct) || 0) / 100);
+          return `<div class="ch-row q-row">
+            <label class="ch-svc">Treatment${treatmentSelect(l, i)}</label>
+            <label>Sessions<input type="number" inputmode="decimal" min="1" max="100" step="1" data-i="${i}" data-f="quantity" value="${esc(l.quantity)}"></label>
+            <label>Price each (₹)<input type="number" inputmode="decimal" min="0" step="1" data-i="${i}" data-f="unit_price" value="${esc(l.unit_price ?? "")}"></label>
+            <label>Discount %<input type="number" inputmode="decimal" min="0" max="100" step="1" data-i="${i}" data-f="discount_pct" value="${esc(l.discount_pct ?? 0)}"></label>
+            <div class="ch-meta"><span class="sub">${esc(range)}</span><span><strong>${rupees(net)}</strong>
+              <button class="linkbtn" data-qdel="${i}">Remove</button></span></div></div>`; }).join("")}</div>
+        <div class="bar" style="margin:8px 0 0"><button class="btn quiet" id="qAdd">Add a treatment</button>
+          ${care.today && care.today.lines.length ? `<button class="btn quiet" id="qToday">Copy today's treatments</button>` : ""}</div>
+        <div class="qfields">
+          <label>Valid for (days)<input type="number" inputmode="numeric" min="1" max="180" id="qDays" value="${esc(qDraft.valid_days)}"></label>
+          <label>Note on the quotation (optional)<textarea id="qNotes" maxlength="1000" placeholder="e.g. 4 sessions two weeks apart, then review">${esc(qDraft.notes)}</textarea></label>
+        </div>
+        <dl class="kv totals"><dt>Before discount</dt><dd>${rupees(tot.gross)}</dd>${tot.disc ? `<dt>Discount</dt><dd>− ${rupees(tot.disc)}</dd>` : ""}<dt>GST</dt><dd>${rupees(tot.gst)}</dd><dt>Estimated total</dt><dd class="grand">${rupees(tot.total)}</dd></dl>
+        <div class="bar" style="margin:12px 0 0"><button class="btn quiet" id="qCancelEdit">Back</button><span class="spacer"></span>
+          <button class="btn quiet" id="qSave">Save draft</button><button class="btn" id="qSaveSend">Save and send on WhatsApp</button></div></div>`;
+    }
+    const list = quotes.map((q) => `<div class="card qcard"><div class="qhead"><span><span class="qnum">${esc(q.number)}</span><span class="qstate ${esc(q.status)}">${esc(Q_LABEL[q.status] || q.status)}</span></span>
+        <span class="qtotal">${rupees(q.total)}</span></div>
+      <div class="qitems">${q.items.map((it) => esc(it.description) + (Number(it.quantity) !== 1 ? ` × ${Number(it.quantity)}` : "")).join(", ")}<br>
+        ${q.status === "draft" ? `Made ${esc(q.issue_date)}${q.by ? " by " + esc(q.by) : ""} · not sent yet` : q.status === "accepted" ? `Accepted ${esc(q.accepted_at || "")}` : `Sent ${esc(q.sent_at || q.issue_date)} · valid until ${esc(q.valid_until)}`}</div>
+      <div class="bar"><button class="btn quiet" data-qpdf="${esc(q.quotation_id)}">View PDF</button>
+        ${q.status === "draft" ? `<button class="btn quiet" data-qedit="${esc(q.quotation_id)}">Edit</button><button class="btn" data-qsend="${esc(q.quotation_id)}">Send on WhatsApp</button>` : ""}
+        <span class="spacer"></span>${["draft", "sent"].includes(q.status) ? `<button class="linkbtn" data-qcancel="${esc(q.quotation_id)}">Cancel quotation</button>` : ""}</div></div>`).join("");
+    return `<div class="bar"><span style="color:var(--muted)">Price estimates for this patient. They get the PDF on WhatsApp and can tap Accept.</span><span class="spacer"></span>
+      <button class="btn" id="qNew">New quotation</button></div>${list || `<div class="card"><p style="margin:0;color:var(--muted)">No quotations for this patient yet.</p></div>`}`;
+  }
+  function readQuoteFields() { if ($("qDays")) qDraft.valid_days = $("qDays").value; if ($("qNotes")) qDraft.notes = $("qNotes").value; }
+  async function saveQuote(send) {
+    readQuoteFields();
+    const items = qDraft.items.filter((l) => l.service_id);
+    if (!items.length || items.length !== qDraft.items.length) return toast("Choose a treatment on every line, or remove the empty one.");
+    if (items.some((l) => l.unit_price === "" || Number(l.unit_price) < 0)) return toast("Add a price on every line.");
+    if (send && !(await confirmSheet("Send this quotation?", `${rec.patient.name} gets the PDF on WhatsApp and can tap Accept to go ahead. After sending it can't be changed.`, "Send on WhatsApp"))) return;
+    document.querySelectorAll("#recBody .btn").forEach((b) => b.disabled = true);
+    try {
+      const q = await api("doctor_quote_save", { ...recRef, quotation_id: qDraft.quotation_id, valid_days: Number(qDraft.valid_days) || 15, notes: qDraft.notes, items });
+      if (send) { const r = await api("doctor_quote_send", { ...recRef, quotation_id: q.quotation_id }); toast(`Quotation ${r.number} is on its way to ${r.to}.`); }
+      else toast(`Saved as draft ${q.number}. Not sent yet.`);
+      qDraft = null; quotes = null; await loadQuotes();
+    } catch (e) { if (e.message !== "auth") toast(e.message); drawRecord(); }
+  }
+  async function openPdf(kind, id) {
+    const w = window.open("", "_blank");
+    try {
+      const r = await api("doctor_doc_pdf", { kind, id });
+      if (w) w.location = r.url; else location.href = r.url;
+    } catch (e) { if (w) w.close(); if (e.message !== "auth") toast(e.message); }
+  }
+  function bindQuotes() {
+    if ($("qNew")) $("qNew").onclick = () => { qDraft = blankQuote(); drawRecord(); $("rec").scrollTop = 0; };
+    document.querySelectorAll("[data-qpdf]").forEach((b) => b.onclick = () => openPdf("quotation", b.dataset.qpdf));
+    document.querySelectorAll("[data-qedit]").forEach((b) => b.onclick = () => { const q = quotes.find((x) => x.quotation_id === b.dataset.qedit);
+      qDraft = { quotation_id: q.quotation_id, valid_days: q.valid_days, notes: q.notes || "", items: q.items.map((it) => ({ service_id: it.service_id || "", quantity: Number(it.quantity), unit_price: Number(it.unit_price), discount_pct: Number(it.discount_pct) })) };
+      drawRecord(); $("rec").scrollTop = 0; });
+    document.querySelectorAll("[data-qsend]").forEach((b) => b.onclick = async () => {
+      const q = quotes.find((x) => x.quotation_id === b.dataset.qsend);
+      if (!(await confirmSheet(`Send ${q.number}?`, `${rec.patient.name} gets the PDF on WhatsApp (${rupees(q.total)}) and can tap Accept to go ahead.`, "Send on WhatsApp"))) return;
+      b.disabled = true;
+      try { const r = await api("doctor_quote_send", { ...recRef, quotation_id: q.quotation_id }); toast(`Quotation ${r.number} is on its way to ${r.to}.`); quotes = null; await loadQuotes(); }
+      catch (e) { if (e.message !== "auth") toast(e.message); b.disabled = false; }
+    });
+    document.querySelectorAll("[data-qcancel]").forEach((b) => b.onclick = async () => {
+      const q = quotes.find((x) => x.quotation_id === b.dataset.qcancel);
+      if (!(await confirmSheet(`Cancel ${q.number}?`, q.status === "sent" ? "The patient won't be able to accept it any more. They aren't sent a message about this." : "The draft is removed from the list.", "Cancel quotation"))) return;
+      try { await api("doctor_quote_cancel", { ...recRef, quotation_id: q.quotation_id }); toast(`${q.number} cancelled.`); quotes = null; await loadQuotes(); }
+      catch (e) { if (e.message !== "auth") toast(e.message); }
+    });
+    if (!qDraft) return;
+    document.querySelectorAll(".q-row [data-f]").forEach((inp) => inp.onchange = () => {
+      readQuoteFields();
+      const l = qDraft.items[+inp.dataset.i]; l[inp.dataset.f] = inp.value;
+      if (inp.dataset.f === "service_id") { const sv = care.treatments.find((x) => x.service_id === inp.value); if (sv) l.unit_price = Number(sv.price_min); }
+      setTimeout(drawRecord, 0); // let the focus move first
+    });
+    if ($("qAdd")) $("qAdd").onclick = () => { readQuoteFields(); qDraft.items.push({ service_id: "", quantity: 1, unit_price: "", discount_pct: 0 }); drawRecord(); };
+    if ($("qToday")) $("qToday").onclick = () => { readQuoteFields();
+      qDraft.items = care.today.lines.filter((l) => l.service_id).map((l) => ({ service_id: l.service_id, quantity: Number(l.quantity), unit_price: Number(l.unit_price), discount_pct: 0 }));
+      drawRecord(); toast("Copied today's treatments. Change sessions or prices if needed."); };
+    document.querySelectorAll("[data-qdel]").forEach((b) => b.onclick = () => { readQuoteFields(); qDraft.items.splice(+b.dataset.qdel, 1); if (!qDraft.items.length) qDraft.items.push({ service_id: "", quantity: 1, unit_price: "", discount_pct: 0 }); drawRecord(); });
+    if ($("qCancelEdit")) $("qCancelEdit").onclick = () => { qDraft = null; drawRecord(); };
+    if ($("qSave")) $("qSave").onclick = () => saveQuote(false);
+    if ($("qSaveSend")) $("qSaveSend").onclick = () => saveQuote(true);
+  }
+
+  function bindCare() {
+    if (tab === "quotes" && care && quotes) bindQuotes();
+    if (tab === "medicines" && care) {
+      document.querySelectorAll(".rx-row [data-f]").forEach((inp) => inp.oninput = () => { rxDraft.items[+inp.closest(".rx-row").dataset.i][inp.dataset.f] = inp.value; });
+      if ($("rxAdvice")) $("rxAdvice").oninput = () => rxDraft.advice = $("rxAdvice").value;
+      if ($("rxAdd")) $("rxAdd").onclick = () => { readRx(); rxDraft.items.push(blankMed()); drawRecord(); const rows = document.querySelectorAll(".rx-row"); rows[rows.length - 1].querySelector("input").focus(); };
+      document.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { readRx(); rxDraft.items.splice(+b.dataset.del, 1); drawRecord(); });
+      const saveRx = async (send) => {
+        readRx(); const items = rxDraft.items.filter((m) => m.medicine.trim());
+        if (!items.length) return toast("Add at least one medicine.");
+        if (send && !(await confirmSheet("Send this prescription?", `${rec.patient.name} gets it as a PDF on WhatsApp.`, "Save and send"))) return;
+        $("rxSave").disabled = true; $("rxSaveSend").disabled = true;
+        try {
+          const r = await api("doctor_rx_save", { ...recRef, items, advice: rxDraft.advice, send });
+          rxDraft = null;
+          if (!send) toast(`Prescription ${r.number} saved.`);
+          else if (r.send && r.send.sent) toast(`Prescription ${r.number} saved and on its way to ${r.send.to}.`);
+          else toast(`Prescription ${r.number} saved, but not sent: ${(r.send && r.send.error ? r.send.error.replace(/^[A-Z_]+: /, "") : "please try again")}`);
+          await reloadCare(false);
+        } catch (e) { if (e.message !== "auth") toast(e.message); $("rxSave").disabled = false; $("rxSaveSend").disabled = false; }
+      };
+      if ($("rxSave")) $("rxSave").onclick = () => saveRx(false);
+      if ($("rxSaveSend")) $("rxSaveSend").onclick = () => saveRx(true);
+      document.querySelectorAll("[data-rxpdf]").forEach((b) => b.onclick = () => openPdf("prescription", b.dataset.rxpdf));
+      document.querySelectorAll("[data-rxsend]").forEach((b) => b.onclick = async () => {
+        const r = care.prescriptions.find((x) => x.rx_id === b.dataset.rxsend);
+        if (!(await confirmSheet(`Send ${r.rx_number || "this prescription"}?`, `${rec.patient.name} gets it as a PDF on WhatsApp.`, "Send on WhatsApp"))) return;
+        b.disabled = true;
+        try { const x = await api("doctor_rx_send", { ...recRef, rx_id: r.rx_id }); toast(`Prescription ${x.number} is on its way to ${x.to}.`); await reloadCare(false); }
+        catch (e) { if (e.message !== "auth") toast(e.message); b.disabled = false; }
+      });
+      document.querySelectorAll("[data-print]").forEach((b) => b.onclick = () => printRx(care.prescriptions.find((r) => r.rx_id === b.dataset.print)));
+      document.querySelectorAll("[data-repeat]").forEach((b) => b.onclick = () => { const r = care.prescriptions.find((x) => x.rx_id === b.dataset.repeat);
+        rxDraft = { items: r.items.map((m) => ({ ...blankMed(), ...m })), advice: r.advice || "" }; drawRecord(); $("rec").scrollTop = 0; toast("Copied into a new prescription. Check it, then save."); });
+    }
+    if (tab === "treatment" && care && chargeDraft) {
+      document.querySelectorAll(".ch-row [data-f]").forEach((inp) => inp.onchange = () => {
+        const l = chargeDraft[+inp.dataset.i]; l[inp.dataset.f] = inp.value;
+        if (inp.dataset.f === "service_id") { const sv = care.treatments.find((x) => x.service_id === inp.value); if (sv) l.unit_price = Number(sv.price_min);
+          const k = pkgFor(inp.value); l.package_id = k && k.status === "active" && pkgLeft(k) > 0 ? k.package_id : ""; l.quantity = l.package_id ? 1 : l.quantity; }
+        drawRecord();
+      });
+      document.querySelectorAll("[data-padd]").forEach((sel) => sel.onchange = () => { if (!sel.value) return; const l = chargeDraft[+sel.dataset.padd];
+        (l.products = l.products || []).push({ item_id: sel.value, qty: 1 }); drawRecord(); });
+      document.querySelectorAll("[data-pq]").forEach((inp) => inp.onchange = () => { const [a, b] = inp.dataset.pq.split(":").map(Number); chargeDraft[a].products[b].qty = Number(inp.value) || 0; });
+      document.querySelectorAll("[data-prm]").forEach((b) => b.onclick = () => { const [x, y] = b.dataset.prm.split(":").map(Number); chargeDraft[x].products.splice(y, 1); drawRecord(); });
+      document.querySelectorAll("[data-pkg]").forEach((cb) => cb.onchange = () => { const l = chargeDraft[+cb.dataset.pkg];
+        l.package_id = cb.checked ? cb.dataset.k : ""; if (cb.checked) l.quantity = 1; drawRecord(); });
+      if ($("chAdd")) $("chAdd").onclick = () => { chargeDraft.push({ service_id: "", quantity: 1, unit_price: "", note: "" }); drawRecord(); };
+      document.querySelectorAll("[data-chdel]").forEach((b) => b.onclick = () => { chargeDraft.splice(+b.dataset.chdel, 1); drawRecord(); });
+      if ($("chDraft")) $("chDraft").onclick = () => saveCharges(false);
+      if ($("chSend")) $("chSend").onclick = () => saveCharges(true);
+    }
+  }
+
+  function bindRecord() {
+    bindCare();
+    bindProcedure();
+    if ($("shootBtn")) $("shootBtn").onclick = () => { $("camera").value = ""; $("camera").click(); };
+    if ($("pickBtn")) $("pickBtn").onclick = () => { $("gallery").value = ""; $("gallery").click(); };
+    if ($("compareBtn")) $("compareBtn").onclick = () => { picking = true; picked = []; drawRecord(); };
+    document.querySelectorAll("[data-ba]").forEach((b) => b.onclick = () => showPhotos(b.dataset.ba.split(",").map((id) => rec.photos.find((p) => p.photo_id === id)), "slider"));
+    if ($("compareCancel")) $("compareCancel").onclick = () => { picking = false; picked = []; drawRecord(); };
+    if ($("compareGo")) $("compareGo").onclick = () => showPhotos(picked.map((id) => rec.photos.find((p) => p.photo_id === id)));
+    document.querySelectorAll("[data-photo]").forEach((b) => b.onclick = () => {
+      const id = b.dataset.photo;
+      if (!picking) return showPhotos([rec.photos.find((p) => p.photo_id === id)]);
+      const i = picked.indexOf(id);
+      if (i >= 0) picked.splice(i, 1); else if (picked.length < 2) picked.push(id); else picked = [picked[1], id];
+      drawRecord();
+    });
+    if ($("noteSave")) $("noteSave").onclick = async () => {
+      const body = $("noteNew").value.trim(); if (!body) return $("noteNew").focus();
+      $("noteSave").disabled = true;
+      try { await api("doctor_note_save", { ...recRef, body }); toast("Note saved."); await reloadRecord(); }
+      catch (e) { toast(e.message); $("noteSave").disabled = false; }
+    };
+    document.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => {
+      const n = rec.notes.find((x) => x.note_id === b.dataset.edit), box = b.closest(".note");
+      box.innerHTML = `<textarea maxlength="4000">${esc(n.body)}</textarea><div class="bar" style="margin:10px 0 0"><span class="spacer"></span>
+        <button class="btn quiet" data-cancel>Cancel</button><button class="btn" data-save>Save changes</button></div>`;
+      const ta = box.querySelector("textarea"); ta.focus();
+      box.querySelector("[data-cancel]").onclick = drawRecord;
+      box.querySelector("[data-save]").onclick = async (ev) => {
+        ev.target.disabled = true;
+        try { await api("doctor_note_save", { ...recRef, note_id: n.note_id, body: ta.value }); toast("Note updated."); await reloadRecord(); }
+        catch (e) { toast(e.message); ev.target.disabled = false; }
+      };
+    });
+  }
+
+  // ---- full-size photos (one, or two side by side) ----
+  let viewing = [];
+  const fullUrls = {};
+  async function showPhotos(list, mode) {
+    viewing = list.filter(Boolean).sort((x, y) => Date.parse(x.taken_at) - Date.parse(y.taken_at)); if (!viewing.length) return;
+    $("viewer").hidden = false; $("viewerRemove").hidden = viewing.length !== 1;
+    const src = (ph) => esc(fullUrls[ph.photo_id] || ph.thumbnail_url || "");
+    const cap = (ph) => `${esc(ph.taken)}${ph.area ? " · " + esc(ph.area) : ""}${ph.angle ? " · " + esc(ph.angle) : ""}`;
+    const slider = viewing.length === 2 && mode === "slider";
+    if (slider) {
+      // Drag the handle to wipe between before (left) and after (right)
+      $("stage").innerHTML = `<figure class="wipe" style="grid-column:1/-1"><div class="wipe-box">
+          <img alt="After: ${cap(viewing[1])}" src="${src(viewing[1])}"><img class="wipe-top" alt="Before: ${cap(viewing[0])}" src="${src(viewing[0])}">
+          <span class="wipe-line"></span><span class="wipe-tag l">Before · ${esc(viewing[0].taken)}</span><span class="wipe-tag r">After · ${esc(viewing[1].taken)}</span></div>
+        <input type="range" class="wipe-range" min="0" max="100" value="50" aria-label="Move between before and after"></figure>`;
+      const set = (v) => { $("stage").querySelector(".wipe-top").style.clipPath = `inset(0 ${100 - v}% 0 0)`; $("stage").querySelector(".wipe-line").style.left = v + "%"; };
+      const r = $("stage").querySelector(".wipe-range"); r.oninput = () => set(+r.value); set(50);
+      const box = $("stage").querySelector(".wipe-box");
+      const fit = () => { const st = $("stage").getBoundingClientRect(); const w = Math.max(160, Math.min(st.width - 12, (st.height - 70) * 0.75));
+        box.style.width = w + "px"; box.style.height = (w / 0.75) + "px"; };
+      fit(); window.onresize = () => { if (!$("viewer").hidden && $("stage").querySelector(".wipe-box")) fit(); };
+      const drag = (e) => { const b = box.getBoundingClientRect(), x = (e.touches ? e.touches[0].clientX : e.clientX) - b.left; const v = Math.max(0, Math.min(100, x / b.width * 100)); r.value = v; set(v); };
+      box.onpointerdown = (e) => { box.setPointerCapture(e.pointerId); drag(e); box.onpointermove = drag; };
+      box.onpointerup = box.onpointercancel = () => { box.onpointermove = null; };
+    } else {
+      $("stage").innerHTML = viewing.map((ph) => `<figure><img alt="${esc([ph.area, ph.angle].filter(Boolean).join(", "))}" src="${src(ph)}"><figcaption>${cap(ph)}</figcaption></figure>`).join("");
+    }
+    $("viewerInfo").innerHTML = viewing.length === 2
+      ? `<button class="btn quiet small" id="viewMode">${slider ? "Show side by side" : "Show as slider"}</button>
+         <span class="vshare"><button class="btn quiet small" id="shareView">Watermarked PDF</button><button class="btn small" id="shareSend">Send to patient on WhatsApp</button></span>`
+      : viewing.length === 1 && viewing[0].note ? `<span>${esc(viewing[0].note)}</span>` : "";
+    if ($("viewMode")) $("viewMode").onclick = () => showPhotos(viewing, slider ? "side" : "slider");
+    if ($("shareView")) $("shareView").onclick = () => sharePhotos(false);
+    if ($("shareSend")) $("shareSend").onclick = () => sharePhotos(true);
+    // swap the preview for the full-size image once its short-lived link arrives
+    await Promise.all(viewing.map(async (ph, i) => {
+      if (fullUrls[ph.photo_id]) return;
+      try { const r = await api("doctor_photo_get", { photo_id: ph.photo_id }); if (!r.url || $("viewer").hidden) return;
+        fullUrls[ph.photo_id] = r.url; setTimeout(() => delete fullUrls[ph.photo_id], 240000);
+        const imgs = $("stage").querySelectorAll("img"); const img = slider ? imgs[i === 0 ? 1 : 0] : imgs[i]; if (img) img.src = r.url; }
+      catch (e) { if (e.message !== "auth") toast(e.message); }
+    }));
+  }
+  // Before-and-after PDF: both photos side by side with the clinic's name across them.
+  async function sharePhotos(send) {
+    const [a, b] = viewing;
+    if (send && !(await confirmSheet("Send these before and after photos?",
+      `${rec.patient.name} gets one PDF on WhatsApp with the ${a.taken} and ${b.taken} photos side by side, watermarked with the clinic's name. Only send photos you'd be comfortable with the patient forwarding.`,
+      "Send on WhatsApp"))) return;
+    const w = send ? null : window.open("", "_blank");
+    try {
+      const r = await api("doctor_photo_share", { ...recRef, photo_a: a.photo_id, photo_b: b.photo_id, send });
+      if (send) { toast(`Before and after photos are on their way to ${r.to}.`); await reloadRecord(); return; }
+      const d = await api("doctor_doc_pdf", { kind: "photos", id: r.share_id });
+      if (w) w.location = d.url; else location.href = d.url;
+    } catch (e) { if (w) w.close(); if (e.message !== "auth") toast(e.message); }
+  }
+  $("viewerClose").onclick = () => { $("viewer").hidden = true; $("stage").innerHTML = ""; if (picking) { picking = false; picked = []; drawRecord(); } };
+  $("viewerRemove").onclick = () => { $("removeReason").value = ""; $("removeErr").hidden = true; $("removeSheet").hidden = false; $("removeReason").focus(); };
+  $("removeCancel").onclick = () => $("removeSheet").hidden = true;
+  $("removeYes").onclick = async () => {
+    $("removeYes").disabled = true;
+    try {
+      await api("doctor_photo_delete", { photo_id: viewing[0].photo_id, reason: $("removeReason").value });
+      $("removeSheet").hidden = true; $("viewer").hidden = true; toast("Photo removed."); await reloadRecord();
+    } catch (e) { $("removeErr").textContent = e.message; $("removeErr").hidden = false; }
+    finally { $("removeYes").disabled = false; }
+  };
+
+  // ---- taking a photo: resize on the tablet, send JPEG ----
+  let pending = null, area = null, angle = "Front";
+  function chips(el, list, current, set) {
+    el.innerHTML = list.map((v) => `<button class="chip" aria-pressed="${v === current}" data-v="${esc(v)}">${esc(v)}</button>`).join("");
+    el.querySelectorAll(".chip").forEach((c) => c.onclick = () => { set(c.dataset.v); chips(el, list, c.dataset.v, set); });
+  }
+  async function loadImage(file) {
+    if (window.createImageBitmap) { try { return await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (_) {} }
+    return await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("That file isn't a photo this tablet can open")); im.src = URL.createObjectURL(file); });
+  }
+  function toJpeg(img, maxEdge, quality) {
+    const w0 = img.width || img.naturalWidth, h0 = img.height || img.naturalHeight, k = Math.min(1, maxEdge / Math.max(w0, h0));
+    const c = document.createElement("canvas"); c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", quality);
+  }
+  async function onPhotoFile(e) {
+    const file = e.target.files && e.target.files[0]; if (!file) return;
+    try {
+      const img = await loadImage(file);
+      let full = toJpeg(img, 2400, 0.88); if (full.length > 9e6) full = toJpeg(img, 1800, 0.8);
+      pending = { image: full, thumbnail: toJpeg(img, 480, 0.72) };
+      $("photoPreview").src = pending.thumbnail; $("photoNote").value = ""; $("photoErr").hidden = true;
+      area = area || null; chips($("areaChips"), AREAS, area, (v) => area = v); chips($("angleChips"), ANGLES, angle, (v) => angle = v);
+      $("photoSheet").hidden = false;
+    } catch (err) { toast(err.message || "Couldn't open that photo"); }
+  }
+  $("camera").onchange = onPhotoFile; $("gallery").onchange = onPhotoFile;
+  $("photoCancel").onclick = () => { $("photoSheet").hidden = true; pending = null; };
+  $("photoSave").onclick = async () => {
+    if (!pending) return;
+    if (!area) { $("photoErr").textContent = "Choose the area first."; $("photoErr").hidden = false; return; }
+    $("photoSave").disabled = true; $("photoSave").textContent = "Saving…";
+    try {
+      await api("doctor_photo_add", { ...recRef, image: pending.image, thumbnail: pending.thumbnail, area, angle, note: $("photoNote").value });
+      $("photoSheet").hidden = true; pending = null; toast("Photo saved to the record."); tab = "photos"; await reloadRecord();
+    } catch (e) { $("photoErr").textContent = e.message === "auth" ? "This device isn't set up correctly." : e.message; $("photoErr").hidden = false; }
+    finally { $("photoSave").disabled = false; $("photoSave").textContent = "Save photo"; }
+  };
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!$("removeSheet").hidden) $("removeSheet").hidden = true;
+    else if (!$("photoSheet").hidden) { $("photoSheet").hidden = true; pending = null; }
+    else if (!$("viewer").hidden) $("viewerClose").click();
+    else if (!$("rec").hidden) closeRecord();
+    else if (!$("sched").hidden) $("schedBack").click();
+  });
+
+  // ---- schedule for tomorrow and later days ----
+  let schedDay = null, schedData = null;
+  const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  async function openSchedule(day) {
+    $("sched").hidden = false; document.body.style.overflow = "hidden";
+    $("schedBody").innerHTML = `<div class="loading">Loading…</div>`;
+    try { schedData = await api("doctor_schedule", day ? { date: day } : {}); schedDay = schedData.date; drawSchedule(); }
+    catch (e) { if (e.message !== "auth") $("schedBody").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  }
+  function drawSchedule() {
+    const d = schedData, list = d.appointments, active = list.filter((a) => !a.moving);
+    $("schedTitle").textContent = d.relative || d.label;
+    $("schedSub").textContent = [d.relative ? d.label : null, d.away ? "You're away" : d.hours || "Not a working day",
+      `${active.length} ${active.length === 1 ? "appointment" : "appointments"}`].filter(Boolean).join(" · ");
+    let html = "";
+    if (d.away) html += `<div class="alertbar" style="background:var(--amber-bg);color:var(--amber)">You're marked away${d.away.reason ? ` (${esc(d.away.reason)})` : ""}. Patients booked this day are being moved to another day with you.</div>`;
+    html += list.length ? `<div class="list">${list.map((a) => `<div class="appt${a.moving ? " moving" : ""}">
+        <div class="when">${esc(a.time)}<span>to ${esc(a.ends)}</span></div>
+        <div><button class="open who" data-rec-appt="${esc(a.appointment_id)}">${esc(a.patient)}</button>
+          <div class="what">${esc([who(a), a.service].filter(Boolean).join(" · "))}</div>
+          <div class="tags">${a.first_visit ? `<span class="tag new">First visit</span>` : ""}${a.moving ? `<span class="tag warn">Being moved to another day</span>` : !a.confirmed ? `<span class="tag">Not confirmed yet</span>` : ""}</div>
+          ${a.note ? `<div class="what" style="margin-top:4px">Note: ${esc(a.note)}</div>` : ""}</div></div>`).join("")}</div>`
+      : `<div class="empty-note">No appointments booked for this day yet.</div>`;
+    $("schedBody").innerHTML = html;
+    $("schedPrev").disabled = d.relative === "Today";
+    document.querySelectorAll("#schedBody [data-rec-appt]").forEach((b) => b.onclick = () => openRecord({ appointment_id: b.dataset.recAppt }));
+  }
+  $("schedBtn").onclick = () => openSchedule(null);
+  $("schedBack").onclick = () => { $("sched").hidden = true; document.body.style.overflow = ""; render(); };
+  $("schedPrev").onclick = () => schedDay && openSchedule(addDays(schedDay, -1));
+  $("schedNext").onclick = () => schedDay && openSchedule(addDays(schedDay, 1));
+
+  const tick = () => { $("clock").textContent = new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }); };
+  tick(); setInterval(tick, 15000);
+  setInterval(() => { if (!busy && state && $("sheet").hidden && $("rec").hidden && $("sched").hidden) render(); }, 30000);
+
+  gate("Clinic Queue", "Tap to start. This turns on the arrival sound and keeps the screen awake.", "Start");
+  $("gateBtn").onclick = () => { $("gate").hidden = true; enableSound(); keepAwake(); };
+  poll();
+})();
+</script>
+</body>
+</html>

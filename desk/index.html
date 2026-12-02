@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0E4A45">
+<title>Front desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --porcelain: #F6F8F7; --malachite: #0E4A45; --malachite-2: #13615A; --blush: #EBCFC6; --blush-2: #F5E4DE;
+    --ink: #1B2422; --muted: #5B6B67; --line: #D6DFDC; --amber: #9A5B00; --amber-bg: #FFF2DC; --ok: #2E7A57; --ok-bg: #E6F2EC;
+    --alert: #B23E2C; --alert-bg: #FBE9E6;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { font-family: "Mukta", system-ui, sans-serif; background: var(--porcelain); color: var(--ink); font-size: 16px; line-height: 1.4; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid #6FB5AC; outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  a { color: inherit; }
+
+  header { position: sticky; top: 0; z-index: 10; background: var(--malachite); color: #fff; }
+  .bar { display: flex; align-items: center; gap: 18px; padding: 10px 22px 0; max-width: 1500px; margin: 0 auto; }
+  .bar h1 { font-size: 19px; font-weight: 800; margin: 0; white-space: nowrap; }
+  .bar .meta { margin-left: auto; display: flex; align-items: center; gap: 14px; color: #CFE3DF; font-size: 15px; white-space: nowrap; }
+  .bar .me { color: #fff; font-weight: 600; }
+  .lockbtn { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 3px 14px; font-size: 14px; }
+  nav { display: flex; gap: 2px; padding: 4px 14px 0; max-width: 1500px; margin: 0 auto; overflow-x: auto; }
+  .tab { background: transparent; border: 0; border-bottom: 3px solid transparent; color: #CFE3DF; padding: 8px 12px 10px; font-size: 16px; font-weight: 600; white-space: nowrap; display: flex; gap: 8px; align-items: center; }
+  .tab[aria-selected="true"] { color: #fff; border-bottom-color: var(--blush); }
+  .count { background: rgba(255,255,255,.18); color: #fff; border-radius: 999px; padding: 0 8px; font-size: 13px; min-width: 22px; text-align: center; }
+  .count.hot { background: var(--alert); }
+
+  main { max-width: 1500px; margin: 0 auto; padding: 18px 22px 40px; }
+  @media (max-width: 700px) { main { padding: 12px; } .bar { padding: 8px 12px 0; gap: 10px; } .bar h1 { font-size: 17px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .bar .meta .clock, #clock { display: none; } .bar .meta { gap: 10px; }
+    .now { grid-template-columns: auto 1fr; } .now .name { grid-column: 2; grid-row: 1; } .now .sub { grid-column: 2; grid-row: 2; } .now .btn { grid-row: 3; grid-column: 1 / -1; justify-self: start; margin-top: 6px; } }
+
+  .banner { display: flex; align-items: center; gap: 14px; background: var(--alert); color: #fff; border-radius: 14px; padding: 12px 16px; margin-bottom: 16px; font-weight: 600; }
+  .banner .btn { margin-left: auto; background: #fff; color: var(--alert); border-color: #fff; min-height: 40px; }
+
+  .btn { border: 2px solid var(--malachite); background: var(--malachite); color: #fff; border-radius: 10px; padding: 6px 16px; min-height: 42px; font-size: 16px; font-weight: 600; white-space: nowrap; }
+  .btn.quiet { background: #fff; color: var(--malachite); }
+  .btn.small { min-height: 34px; padding: 2px 12px; font-size: 15px; }
+  .btn.danger { background: var(--alert); border-color: var(--alert); }
+  .btn[disabled] { opacity: .5; cursor: default; }
+  .linkbtn { background: none; border: 0; padding: 4px 6px; color: var(--malachite); text-decoration: underline; text-underline-offset: 3px; font-size: 15px; }
+
+  /* Today: one column per doctor */
+  .docs { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 18px; align-items: start; }
+  @media (max-width: 820px) { .docs { grid-template-columns: 1fr; } }
+  .doc { background: #fff; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+  .doc-head { display: flex; align-items: baseline; gap: 10px; padding: 14px 18px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .doc-head h2 { margin: 0; font-size: 19px; font-weight: 800; }
+  .room { background: var(--blush); color: var(--malachite); border-radius: 8px; padding: 0 8px; font-weight: 600; font-size: 14px; }
+  .doc-head .sub { color: var(--muted); font-size: 14px; margin-left: auto; }
+  .sect { padding: 12px 18px; border-bottom: 1px solid var(--porcelain); }
+  .sect:last-child { border-bottom: 0; }
+  .sect h3 { margin: 0 0 8px; font-size: 14px; color: var(--muted); font-weight: 600; display: flex; justify-content: space-between; }
+  .sect h3 b { color: var(--ink); }
+  .now { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 14px; align-items: center; background: var(--blush-2); border-radius: 12px; padding: 10px 14px; }
+  .now .tok { font-size: 30px; font-weight: 800; color: var(--malachite); line-height: 1; grid-row: span 2; font-variant-numeric: tabular-nums; }
+  .now .name { font-weight: 700; font-size: 17px; }
+  .now .sub, .item .sub { color: var(--muted); font-size: 14px; }
+  .now .btn { grid-row: span 2; }
+  .idle { color: var(--muted); font-size: 15px; }
+  .items { display: grid; gap: 6px; }
+  .item { display: grid; grid-template-columns: 78px 1fr auto; gap: 0 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--porcelain); }
+  .item:last-child { border-bottom: 0; }
+  .item .lead { white-space: nowrap; font-weight: 800; color: var(--malachite); font-variant-numeric: tabular-nums; }
+  .item .name { font-weight: 600; }
+  .tags { display: inline-flex; gap: 4px; flex-wrap: wrap; vertical-align: middle; }
+  .tag { font-size: 12px; border-radius: 999px; padding: 0 8px; background: var(--porcelain); color: var(--muted); white-space: nowrap; }
+  .tag.warn { background: var(--amber-bg); color: var(--amber); }
+  .tag.bad { background: var(--alert-bg); color: var(--alert); }
+  .tag.good { background: var(--ok-bg); color: var(--ok); }
+  .away-note { background: var(--amber-bg); color: var(--amber); border-radius: 10px; padding: 8px 12px; font-size: 15px; }
+
+  /* Lists on other tabs */
+  .page-head { display: flex; align-items: baseline; gap: 14px; margin: 0 0 14px; flex-wrap: wrap; }
+  .page-head h2 { margin: 0; font-size: 22px; }
+  .page-head p { margin: 0; color: var(--muted); }
+  .cards { display: grid; gap: 12px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px 18px; }
+  .card.emergency { border: 2px solid var(--alert); }
+  .card.urgent { border-left: 6px solid var(--amber); }
+  .card .top { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .card .top strong { font-size: 17px; }
+  .card .when { margin-left: auto; color: var(--muted); font-size: 14px; }
+  .card .summary { margin: 6px 0 8px; font-size: 17px; }
+  .card .facts { color: var(--muted); font-size: 15px; display: flex; gap: 6px 18px; flex-wrap: wrap; }
+  .card .acts { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .empty { background: #fff; border: 2px dashed var(--line); border-radius: 16px; padding: 28px; text-align: center; color: var(--muted); }
+  details.closed summary { cursor: pointer; color: var(--muted); margin: 18px 0 10px; font-weight: 600; }
+
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--porcelain); vertical-align: top; }
+  th { font-size: 14px; color: var(--muted); font-weight: 600; background: #FBFCFC; }
+  tr:last-child td { border-bottom: 0; }
+  td .sub { color: var(--muted); font-size: 14px; }
+  @media (max-width: 820px) {
+    table, tbody, tr, td { display: block; } thead { display: none; }
+    tr { border-bottom: 1px solid var(--line); padding: 8px 0; } td { border: 0; padding: 4px 14px; }
+  }
+
+  .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 8px 0 12px; }
+  .week div { background: var(--porcelain); border-radius: 10px; padding: 6px 8px; font-size: 14px; text-align: center; }
+  .week b { display: block; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .week .off { color: var(--muted); }
+  @media (max-width: 600px) { .week { grid-template-columns: repeat(4, 1fr); } }
+  .awaylist { display: grid; gap: 6px; margin-bottom: 10px; }
+  .awaylist div { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--amber-bg); border-radius: 10px; padding: 6px 12px; }
+
+  /* Sheets */
+  .sheet-bg { position: fixed; inset: 0; z-index: 30; background: rgba(27,36,34,.45); display: grid; place-items: center; padding: 16px; }
+  .sheet { background: #fff; border-radius: 18px; padding: 20px 22px; width: 100%; max-width: 520px; max-height: calc(100vh - 32px); overflow-y: auto; }
+  .sheet h3 { margin: 0 0 6px; font-size: 20px; }
+  .sheet p { margin: 0 0 12px; color: var(--muted); }
+  .sheet label { display: block; font-size: 15px; color: var(--muted); margin-bottom: 10px; }
+  .sheet input, .sheet select, .sheet textarea { display: block; width: 100%; margin-top: 4px; border: 2px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 17px; background: #fff; }
+  .sheet textarea { min-height: 90px; resize: vertical; }
+  .sheet .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .trgrid { display: grid; grid-template-columns: 170px 170px 1fr; gap: 12px; margin: 10px 0; }
+  .trgrid label, .trlabel { font-size: 15px; color: var(--muted); display: block; }
+  .trhint { display: block; font-size: 13px; color: var(--muted); margin: 2px 0 4px; font-weight: 400; }
+  .trgrid input, .trlabel textarea, .field { display: block; width: 100%; margin-top: 4px; border: 2px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 16px; background: #fff; font-family: inherit; }
+  .trlabel textarea { resize: vertical; }
+  @media (max-width: 600px) { .trgrid { grid-template-columns: 1fr 1fr; } .trgrid p { grid-column: 1 / -1; } }
+  .rp-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; }
+  .chipb { border: 2px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 15px; color: var(--ink); }
+  .chipb[aria-pressed="true"] { background: var(--malachite); border-color: var(--malachite); color: #fff; }
+  .rp-filters input[type=date] { border: 2px solid var(--line); border-radius: 10px; padding: 5px 8px; font: inherit; font-size: 15px; }
+  .rp-test { display: flex; gap: 6px; align-items: center; margin-left: auto; font-size: 15px; color: var(--muted); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .kpi { background: #fff; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; }
+  .kpi-l { font-size: 14px; color: var(--muted); } .kpi strong { font-size: 24px; line-height: 1.3; } .kpi-s { font-size: 13px; color: var(--muted); }
+  .rp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+  .rp-grid .card h3, .cards .card h3 { margin: 0 0 2px; font-size: 17px; } .rp-grid .card > .sub { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+  .hb { display: grid; gap: 4px; margin-top: 8px; }
+  .hb-row { display: grid; grid-template-columns: minmax(90px, 38%) 1fr auto; gap: 10px; align-items: center; padding: 4px 2px; border-radius: 6px; }
+  .hb-row:hover, .hb-row:focus { background: var(--porcelain); outline: none; }
+  .hb-l { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hb-v { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .hb-t { height: 12px; } .hb-b { display: block; height: 100%; background: var(--malachite); border-radius: 0 4px 4px 0; }
+  .vb { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; height: 160px; align-items: end; margin-top: 10px; border-bottom: 1px solid var(--line); }
+  .vb-c { display: flex; flex-direction: column; align-items: center; height: 100%; outline: none; } .vb-c:focus .vb-b, .vb-c:hover .vb-b { background: #13615A; }
+  .vb-t { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; } .vb-b { width: 70%; max-width: 26px; background: var(--malachite); border-radius: 4px 4px 0 0; }
+  .vb-l { font-size: 12px; color: var(--muted); padding-top: 4px; }
+  .hm { display: grid; gap: 2px; margin-top: 8px; font-size: 12px; } .hm-h, .hm-d { color: var(--muted); text-align: center; } .hm-d { text-align: left; align-self: center; }
+  .hm-c { aspect-ratio: 1.4; border-radius: 4px; display: grid; place-items: center; font-size: 12px; color: var(--ink); outline: none; } .hm-c:focus { box-shadow: 0 0 0 2px var(--ink); }
+  .hm-key { display: flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); margin-top: 8px; } .hm-key i { width: 16px; height: 10px; border-radius: 2px; }
+  .rp-tip { position: absolute; z-index: 60; background: var(--ink); color: #fff; font-size: 13px; padding: 5px 9px; border-radius: 8px; pointer-events: none; max-width: 260px; }
+  table.mini { margin-top: 8px; font-size: 14px; } table.mini th, table.mini td { padding: 5px 8px; }
+  .plcard .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .plcard .two label { font-size: 15px; color: var(--muted); }
+  .plcard input[type=date] { display: block; width: 100%; margin-top: 4px; border: 2px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 17px; background: #fff; }
+  .plcard input[type=radio], .plcard input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--malachite); }
+  .sheet .acts { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+  .err { background: var(--alert-bg); color: var(--alert); border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
+  .hours-grid { display: grid; grid-template-columns: 70px auto 1fr 1fr; gap: 8px 10px; align-items: center; }
+  .hours-grid input[type="time"] { margin: 0; padding: 4px 8px; font-size: 16px; }
+  .hours-grid input[type="time"]:disabled { opacity: .35; }
+  .hours-grid .day { font-weight: 600; }
+
+  .qed { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; margin-bottom: 18px; }
+  .qed h3 { margin: 0 0 10px; font-size: 18px; }
+  .qed label { font-size: 14px; color: var(--muted); display: block; }
+  .qed input, .qed select, .qed textarea { display: block; width: 100%; margin-top: 3px; font: inherit; font-size: 16px; color: var(--ink); border: 2px solid var(--line); border-radius: 10px; padding: 6px 10px; background: #fff; min-height: 42px; }
+  .qed textarea { min-height: 64px; resize: vertical; }
+  .qline { display: grid; grid-template-columns: 2.2fr 0.7fr 1fr 0.8fr 160px; gap: 8px 10px; align-items: end; padding: 10px 0; border-bottom: 1px solid var(--porcelain); }
+  .qline .amt { text-align: right; padding-bottom: 8px; } .qline .amt .sub { display: block; color: var(--muted); font-size: 13px; }
+  .qmeta { display: grid; grid-template-columns: 140px 1fr; gap: 10px; margin-top: 12px; }
+  .qsum { display: flex; gap: 18px; justify-content: flex-end; align-items: baseline; color: var(--muted); margin-top: 12px; flex-wrap: wrap; }
+  .qsum strong { color: var(--ink); font-size: 20px; }
+  .qacts { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; } .qacts .sp { flex: 1; }
+  @media (max-width: 600px) { .qacts .btn { flex: 1 1 auto; } .qacts .sp { display: none; } #qSend { flex-basis: 100%; order: -1; } }
+  .pick { display: grid; gap: 6px; margin-top: 8px; }
+  .pick button { text-align: left; background: var(--porcelain); border: 2px solid transparent; border-radius: 10px; padding: 8px 12px; font-size: 16px; color: var(--ink); }
+  .pick button .sub { color: var(--muted); font-size: 14px; }
+  .chosen { display: flex; gap: 12px; align-items: center; background: var(--blush-2); border-radius: 10px; padding: 8px 12px; }
+  @media (max-width: 760px) { .qline { grid-template-columns: 1fr 1fr; } .qline .svc, .qline .amt { grid-column: 1 / -1; } .qline .amt { text-align: left; padding: 0; } .qmeta { grid-template-columns: 1fr; } }
+  .subhead { font-size: 16px; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .billfoot { display: flex; align-items: flex-end; gap: 16px; margin-top: 12px; flex-wrap: wrap; }
+  .billfoot label { font-size: 14px; color: var(--muted); }
+  .billfoot input { display: block; width: 100px; margin-top: 3px; border: 2px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 16px; }
+  .billsum { margin-left: auto; display: flex; gap: 16px; align-items: baseline; color: var(--muted); }
+  .billsum strong { color: var(--ink); font-size: 19px; }
+  .methods { display: flex; gap: 8px; margin-bottom: 12px; }
+  .method { flex: 1; border: 2px solid var(--line); border-radius: 10px; padding: 10px; display: flex !important; gap: 8px; align-items: center; color: var(--ink) !important; font-size: 17px !important; margin: 0 !important; }
+  .method input { width: auto !important; margin: 0 !important; display: inline !important; }
+  .method:has(input:checked) { border-color: var(--malachite); background: #EEF5F4; }
+
+  /* Lock screen */
+  .lock { position: fixed; inset: 0; z-index: 50; background: var(--malachite); color: #fff; display: grid; place-items: center; padding: 20px; overflow-y: auto; }
+  .lock-box { width: 100%; max-width: 420px; text-align: center; }
+  .lock h2 { font-size: 24px; margin: 0 0 4px; }
+  .lock p { color: #CFE3DF; margin: 0 0 18px; }
+  .people { display: grid; gap: 8px; margin-bottom: 8px; }
+  .person { background: rgba(255,255,255,.08); color: #fff; border: 2px solid rgba(255,255,255,.2); border-radius: 12px; padding: 12px; font-size: 18px; font-weight: 600; }
+  .person .sub { display: block; font-size: 14px; font-weight: 400; color: #CFE3DF; }
+  .person[disabled] { opacity: .45; }
+  .dots { display: flex; justify-content: center; gap: 12px; margin: 10px 0 18px; }
+  .dots span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; }
+  .dots span.on { background: #fff; }
+  .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 300px; margin: 0 auto; }
+  .key { background: rgba(255,255,255,.1); color: #fff; border: 0; border-radius: 14px; min-height: 60px; font-size: 26px; font-weight: 600; }
+  .key.alt { font-size: 16px; background: transparent; }
+  .lock .err { background: #FFE3DD; margin: 0 auto 14px; max-width: 300px; }
+  .lock .linkbtn { color: #CFE3DF; margin-top: 14px; }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 12px; z-index: 60; max-width: 90vw; }
+  .loading { color: var(--muted); padding: 30px; text-align: center; }
+</style>
+</head>
+<body>
+<header hidden id="head">
+  <div class="bar"><h1 id="clinic">Front desk</h1>
+    <div class="meta"><span class="clock" id="date"></span><span id="clock"></span><span class="me" id="me"></span><button class="lockbtn" id="lockBtn">Lock</button></div></div>
+  <nav role="tablist">
+    <button class="tab" role="tab" data-tab="today" aria-selected="true">Today</button>
+    <button class="tab" role="tab" data-tab="alerts">Alerts <span class="count" id="cAlerts" hidden></span></button>
+    <button class="tab" role="tab" data-tab="billing">Billing <span class="count" id="cBill" hidden></span></button>
+    <button class="tab" role="tab" data-tab="quotes">Quotes <span class="count" id="cQuote" hidden></span></button>
+    <button class="tab" role="tab" data-tab="packages">Packages</button>
+    <button class="tab" role="tab" data-tab="waitlist">Waitlist</button>
+    <button class="tab" role="tab" data-tab="stock">Stock</button>
+    <button class="tab" role="tab" data-tab="move">Bookings to move <span class="count" id="cMove" hidden></span></button>
+    <button class="tab" role="tab" data-tab="doctors">Doctors</button>
+    <button class="tab" role="tab" data-tab="staff" id="staffTab" hidden>Staff</button>
+    <button class="tab" role="tab" data-tab="patients" id="plTab" hidden>Patient list</button>
+    <button class="tab" role="tab" data-tab="treatments" id="trTab" hidden>Treatments</button>
+    <button class="tab" role="tab" data-tab="reports" id="rpTab" hidden>Reports</button>
+  </nav>
+</header>
+<main id="main" hidden></main>
+
+<div class="lock" id="lock">
+  <div class="lock-box" id="lockBox"><div class="loading" style="color:#CFE3DF">Loading…</div></div>
+</div>
+<div class="sheet-bg" id="sheet" hidden><div class="sheet" role="dialog" aria-modal="true" id="sheetBox"></div></div>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+(() => {
+  const API = "https://ywmujwgdqizmoszqvvlu.supabase.co/functions/v1/clinic-desk";
+  const IDLE_MS = 15 * 60 * 1000;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("setup")) { try { localStorage.setItem("clinic_desk_key", h.get("setup")); } catch (_) {} history.replaceState(null, "", location.pathname); }
+  let KEY = null; try { KEY = localStorage.getItem("clinic_desk_key"); } catch (_) {}
+  let SESSION = null; try { SESSION = sessionStorage.getItem("clinic_desk_session"); } catch (_) {}
+  let me = null, tab = "today", data = {}, lastActive = Date.now(), poll = null, lastEmergencies = 0, busy = false;
+
+  function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 4000); }
+
+  async function api(action, args = {}) {
+    const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": KEY }, body: JSON.stringify({ action, args, session: SESSION }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) { showLock("device"); throw new Error("device"); }
+    if (!j.ok) {
+      if (j.error?.code === "SIGNED_OUT") { lockNow(true); throw new Error("locked"); }
+      throw new Error(j.error?.message || "Something went wrong. Try again.");
+    }
+    return j.result;
+  }
+
+  // ---------- sound for new emergencies ----------
+  let audio = null;
+  function chime() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      [0, .35, .7].forEach((t) => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
+        g.gain.setValueAtTime(.0001, audio.currentTime + t); g.gain.exponentialRampToValueAtTime(.3, audio.currentTime + t + .02);
+        g.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + t + .3); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .32); });
+    } catch (_) {}
+  }
+
+  // ---------- lock screen ----------
+  let lockState = { staff: [], chosen: null, pin: "", confirm: null, setup: false, error: "" };
+  async function showLock(reason) {
+    $("lock").hidden = false; $("head").hidden = true; $("main").hidden = true; closeSheet();
+    clearInterval(poll); poll = null;
+    if (reason === "device" || !KEY) {
+      $("lockBox").innerHTML = `<h2>This computer isn't set up</h2><p>Open the dashboard once with the setup link from the clinic admin.</p>`;
+      return;
+    }
+    try {
+      const r = await api("desk_staff");
+      lockState = { staff: r.staff, chosen: null, pin: "", confirm: null, setup: r.needs_setup, error: "", clinic: r.clinic };
+      $("clinic").textContent = r.clinic; document.title = `Front desk · ${r.clinic}`;
+      drawLock();
+    } catch (e) { if (e.message !== "device") $("lockBox").innerHTML = `<h2>Can't reach the clinic system</h2><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Try again</button>`; }
+  }
+  function drawLock() {
+    const L = lockState;
+    if (!L.chosen) {
+      $("lockBox").innerHTML = `<h2>${esc(L.clinic || "Front desk")}</h2>
+        <p>${L.setup ? "First-time setup. The admin chooses a PIN first, then sets PINs for everyone else." : "Who's at the desk?"}</p>
+        <div class="people">${L.staff.map((s) => {
+          const off = L.setup ? s.role !== "admin" : !s.has_pin;
+          return `<button class="person" data-staff="${esc(s.staff_id)}" ${off ? "disabled" : ""}>${esc(s.name)}
+            <span class="sub">${s.role === "admin" ? "Admin" : "Front desk"}${!s.has_pin && !L.setup ? " · Ask the admin to set a PIN" : ""}</span></button>`;
+        }).join("")}</div>`;
+      document.querySelectorAll("[data-staff]").forEach((b) => b.onclick = () => { L.chosen = L.staff.find((s) => s.staff_id === b.dataset.staff); L.pin = ""; L.error = ""; drawLock(); });
+      return;
+    }
+    const creating = L.setup && !L.chosen.has_pin;
+    const title = creating ? (L.confirm === null ? "Choose your PIN" : "Enter it again") : `Hi ${L.chosen.name.split(" ")[0]}`;
+    const text = creating ? (L.confirm === null ? "4 to 6 digits. You'll use it every time you sign in here." : "To make sure it's right.") : "Enter your PIN";
+    $("lockBox").innerHTML = `<h2>${esc(title)}</h2><p>${esc(text)}</p>
+      <div class="dots" aria-label="${L.pin.length} digits entered">${Array.from({ length: Math.max(4, L.pin.length) }, (_, i) => `<span class="${i < L.pin.length ? "on" : ""}"></span>`).join("")}</div>
+      ${L.error ? `<div class="err" role="alert">${esc(L.error)}</div>` : ""}
+      <div class="keys">${[1,2,3,4,5,6,7,8,9].map((n) => `<button class="key" data-k="${n}">${n}</button>`).join("")}
+        <button class="key alt" data-k="back" aria-label="Delete">⌫</button><button class="key" data-k="0">0</button><button class="key alt" data-k="ok">${creating && L.confirm === null ? "Next" : "Sign in"}</button></div>
+      <button class="linkbtn" id="notMe">Not ${esc(L.chosen.name.split(" ")[0])}? Go back</button>`;
+    document.querySelectorAll("[data-k]").forEach((b) => b.onclick = () => key(b.dataset.k));
+    $("notMe").onclick = () => { L.chosen = null; L.confirm = null; drawLock(); };
+  }
+  async function key(k) {
+    const L = lockState; if (!L.chosen || busy) return;
+    if (k === "back") { L.pin = L.pin.slice(0, -1); drawLock(); return; }
+    if (k !== "ok") { if (L.pin.length < 6) { L.pin += k; L.error = ""; drawLock(); } return; }
+    if (L.pin.length < 4) { L.error = "Enter at least 4 digits."; drawLock(); return; }
+    const creating = L.setup && !L.chosen.has_pin;
+    if (creating && L.confirm === null) { L.confirm = L.pin; L.pin = ""; drawLock(); return; }
+    if (creating && L.confirm !== L.pin) { L.confirm = null; L.pin = ""; L.error = "Those PINs didn't match. Choose one again."; drawLock(); return; }
+    busy = true;
+    try {
+      const r = await api("desk_login", { staff_id: L.chosen.staff_id, pin: L.pin });
+      SESSION = r.session; try { sessionStorage.setItem("clinic_desk_session", SESSION); } catch (_) {}
+      me = r; chime.unlocked = true; unlock();
+    } catch (e) { L.pin = ""; if (e.message !== "locked") L.error = e.message; drawLock(); }
+    finally { busy = false; }
+  }
+  document.addEventListener("keydown", (e) => {
+    if ($("lock").hidden || !lockState.chosen) return;
+    if (/^[0-9]$/.test(e.key)) key(e.key); else if (e.key === "Backspace") key("back"); else if (e.key === "Enter") key("ok");
+  });
+  function lockNow(expired) {
+    if (SESSION && !expired) api("desk_logout").catch(() => {});
+    SESSION = null; me = null; try { sessionStorage.removeItem("clinic_desk_session"); } catch (_) {}
+    showLock();
+    if (expired) setTimeout(() => toast("Locked after 15 minutes without use."), 300);
+  }
+  $("lockBox").addEventListener("click", () => { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (_) {} });
+  $("lockBtn").onclick = () => lockNow(false);
+  ["pointerdown", "keydown"].forEach((ev) => document.addEventListener(ev, () => lastActive = Date.now(), { passive: true }));
+  setInterval(() => { if (SESSION && Date.now() - lastActive > IDLE_MS) lockNow(false); }, 30000);
+
+  function unlock() {
+    $("lock").hidden = true; $("head").hidden = false; $("main").hidden = false; lastActive = Date.now();
+    tab = "today"; setTab(); refresh(); clearInterval(poll); poll = setInterval(() => { if ($("sheet").hidden && !busy) refresh(true); }, 10000);
+  }
+
+  // ---------- tabs ----------
+  document.querySelectorAll(".tab").forEach((t) => t.onclick = () => { tab = t.dataset.tab; qEdit = null; setTab(); refresh(); });
+  function setTab() { document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === tab))); }
+
+  async function refresh(quiet) {
+    if (!SESSION) return;
+    if (!quiet) $("main").innerHTML = `<div class="loading">Loading…</div>`;
+    try {
+      const t = await api("desk_today"); data.today = t;
+      $("me").textContent = t.me.name; $("staffTab").hidden = t.me.role !== "admin"; $("plTab").hidden = t.me.role !== "admin"; $("trTab").hidden = t.me.role !== "admin"; $("rpTab").hidden = t.me.role !== "admin";
+      $("cAlerts").hidden = !t.alerts_open; $("cAlerts").textContent = t.alerts_open; $("cAlerts").classList.toggle("hot", t.alerts_emergency > 0);
+      $("cMove").hidden = !t.to_move; $("cMove").textContent = t.to_move;
+      $("cQuote").hidden = !t.quotes_accepted; $("cQuote").textContent = t.quotes_accepted; $("cQuote").classList.toggle("hot", t.quotes_accepted > 0);
+      $("cBill").hidden = !t.to_bill; $("cBill").textContent = t.to_bill; $("cBill").classList.toggle("hot", t.to_bill > 0);
+      if (t.alerts_emergency > lastEmergencies) chime();
+      lastEmergencies = t.alerts_emergency;
+      if (tab === "today") drawToday();
+      if (tab === "alerts") { data.alerts = await api("desk_alerts"); drawAlerts(); }
+      if (tab === "billing") { data.billing = await api("desk_billing"); drawBilling(); }
+      if (tab === "move") { data.move = await api("desk_to_move"); drawMove(); }
+      if (tab === "quotes" && !qEdit) { data.quotes = await api("desk_quotes"); drawQuotes(); }
+      if (tab === "doctors" && !quiet) { data.doctors = await api("desk_doctors"); drawDoctors(); }
+      if (tab === "staff" && !quiet) { data.staff = await api("desk_staff_admin"); drawStaff(); }
+      if (tab === "patients" && !quiet) drawPatientList();
+      if (tab === "packages" && !quiet) { data.packages = await api("desk_packages"); drawPackages(); }
+      if (tab === "waitlist" && !quiet) { data.waitlist = await api("desk_waitlist"); drawWaitlist(); }
+      if (tab === "stock" && !quiet) { data.stock = await api("desk_stock"); drawStock(); }
+      if (tab === "reports" && !quiet) await loadReports();
+      if (tab === "treatments" && !quiet) { data.trAdmin = await api("desk_treatments_admin"); drawTreatments(); }
+    } catch (e) { if (!["locked", "device"].includes(e.message) && !quiet) $("main").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  }
+  const tick = () => { const d = new Date(); $("clock").textContent = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+    $("date").textContent = d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" }); };
+  tick(); setInterval(tick, 15000);
+
+  function emergencyBanner() {
+    const n = data.today.alerts_emergency;
+    return n ? `<div class="banner" role="alert">${n === 1 ? "1 emergency alert is" : n + " emergency alerts are"} waiting for someone to handle ${n === 1 ? "it" : "them"}.
+      <button class="btn small" data-go="alerts">Open alerts</button></div>` : "";
+  }
+  function bindGo() { document.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => { tab = b.dataset.go; setTab(); refresh(); }); }
+
+  // ---------- Today ----------
+  // What the patient said on the arrival-check call ~30 minutes before.
+  function arrivalTag(r) {
+    if (!r) return "";
+    if (r.status === "on_the_way") return `<span class="tag good">On the way</span>`;
+    if (r.status === "running_late") return `<span class="tag warn">Running late${r.eta ? `, arriving ${esc(r.eta)}` : ""}</span>`;
+    if (r.status === "not_coming") return `<span class="tag bad">Says not coming</span>`;
+    if (r.status === "no_answer") return `<span class="tag">Didn't answer the call</span>`;
+    return "";
+  }
+  function drawToday() {
+    const t = data.today;
+    $("main").innerHTML = emergencyBanner() + `<div class="docs">${t.doctors.map((d) => `
+      <section class="doc" aria-label="${esc(d.name)}">
+        <div class="doc-head"><h2>${esc(d.name)}</h2>${d.room ? `<span class="room">${esc(d.room)}</span>` : ""}
+          <span class="sub">${d.away ? "Away today" : d.hours ? `Today ${esc(d.hours)}` : "Not working today"} · seen ${d.seen}</span></div>
+        ${d.away ? `<div class="sect"><div class="away-note">Marked away today. Her bookings are being moved.</div></div>` : ""}
+        <div class="sect"><h3>With the doctor</h3>${d.current ? `<div class="now"><div class="tok">${esc(d.current.token)}</div>
+            <div class="name">${esc(d.current.patient)}</div><button class="btn quiet small" data-finish="${esc(d.current.visit_id)}" data-doc="${esc(d.doctor_id)}">Mark finished</button>
+            <div class="sub">${esc(d.current.service || "")} · in for ${d.current.minutes} min</div></div>`
+          : `<div class="idle">Nobody in the room.</div>`}</div>
+        <div class="sect"><h3>Waiting <b>${d.waiting.length}</b></h3>${d.waiting.length ? `<div class="items">${d.waiting.map((w) => `
+            <div class="item"><span class="lead">${esc(w.token)}</span>
+              <div><span class="name">${esc(w.patient)}</span> <span class="tags">${w.first_visit ? `<span class="tag good">First visit</span>` : ""}${w.forms_pending ? `<span class="tag warn">${w.forms_pending} form${w.forms_pending > 1 ? "s" : ""} to sign</span>` : ""}${w.waited >= 30 ? `<span class="tag bad">Waiting ${w.waited} min</span>` : ""}</span>
+                <div class="sub">${esc(w.service || "")}${w.booked ? ` · booked ${esc(w.booked)}` : ""}${w.waited < 30 ? ` · waiting ${w.waited} min` : ""}</div></div>
+              <button class="btn small" data-call="${esc(w.visit_id)}" data-doc="${esc(d.doctor_id)}">Call in</button></div>`).join("")}</div>`
+          : `<div class="idle">Nobody waiting.</div>`}</div>
+        <div class="sect"><h3>Still to arrive <b>${d.to_arrive.length}</b></h3>${d.to_arrive.length ? `<div class="items">${d.to_arrive.map((a) => `
+            <div class="item"><span class="lead">${esc(a.time)}</span>
+              <div><span class="name">${esc(a.patient)}</span> <span class="tags">${a.moving ? `<span class="tag warn">Being moved</span>` : arrivalTag(a.arrival) || (a.late ? `<span class="tag bad">Late</span>` : !a.confirmed ? `<span class="tag">Not confirmed</span>` : "")}</span>
+                <div class="sub">${esc(a.service)} · <a href="tel:${esc(a.phone)}">${esc(a.phone)}</a></div></div>
+              <button class="btn quiet small" data-checkin="${esc(a.appointment_id)}" data-name="${esc(a.patient)}">Check in</button></div>`).join("")}</div>`
+          : `<div class="idle">Everyone booked today has arrived.</div>`}</div>
+      </section>`).join("")}</div>`;
+    bindGo();
+    document.querySelectorAll("[data-call]").forEach((b) => b.onclick = () => act(b, "desk_call", { doctor_id: b.dataset.doc, visit_id: b.dataset.call }, (r) => `${r.token} called in. It's on the TV now.`));
+    document.querySelectorAll("[data-finish]").forEach((b) => b.onclick = () => act(b, "desk_finish", { doctor_id: b.dataset.doc, visit_id: b.dataset.finish }, (r) => `${r.token} marked finished.`));
+    document.querySelectorAll("[data-checkin]").forEach((b) => b.onclick = () => act(b, "desk_check_in", { appointment_id: b.dataset.checkin },
+      (r) => `${r.patient} checked in: token ${r.token}.${r.forms_pending ? " They still have forms to sign at the kiosk." : ""}`));
+  }
+  async function act(btn, action, args, msg) {
+    btn.disabled = true; busy = true;
+    try { const r = await api(action, args); toast(msg(r)); busy = false; await refresh(true); }
+    catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); btn.disabled = false; }
+    finally { busy = false; }
+  }
+
+  // ---------- Alerts ----------
+  const TYPE = { medical: "Medical", complaint: "Complaint", billing_dispute: "Billing", refund: "Refund", other: "Other" };
+  const SOURCE = { voice: "phone call", whatsapp: "WhatsApp", kiosk: "kiosk", tablet: "doctor app", dashboard: "dashboard", front_desk: "front desk" };
+  const ago = (m) => m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} d ago`;
+  function drawAlerts() {
+    const all = data.alerts.alerts, open = all.filter((a) => a.status !== "resolved"), closed = all.filter((a) => a.status === "resolved");
+    const card = (a) => `<div class="card ${a.status !== "resolved" ? a.urgency : ""}">
+        <div class="top"><span class="tag ${a.urgency === "emergency" ? "bad" : a.urgency === "urgent" ? "warn" : ""}">${a.urgency === "emergency" ? "Emergency" : a.urgency === "urgent" ? "Urgent" : "Routine"}</span>
+          <strong>${esc(TYPE[a.type] || a.type)}${a.patient ? ` · ${esc(a.patient)}` : ""}</strong>
+          <span class="when">${esc(ago(a.minutes_ago))} from ${esc(SOURCE[a.source] || a.source || "—")}</span></div>
+        <div class="summary">${esc(a.summary)}</div>
+        <div class="facts">${a.phone ? `<span>Phone <a href="tel:${esc(a.phone)}">${esc(a.phone)}</a></span>` : ""}${a.doctor ? `<span>Treating doctor: ${esc(a.doctor.replace(/^Dr\.?\s*/, "Dr "))}</span>` : ""}
+          ${a.acknowledged_by ? `<span>Being handled by ${esc(a.acknowledged_by)} since ${esc(a.acknowledged)}</span>` : ""}
+          ${a.status === "resolved" ? `<span>Closed ${esc(a.resolved)}: ${esc(a.resolution_note)}</span>` : ""}</div>
+        ${a.status !== "resolved" ? `<div class="acts">${a.status === "open" ? `<button class="btn" data-ack="${esc(a.alert_id)}">I'm handling it</button>` : ""}
+          <button class="btn quiet" data-resolve="${esc(a.alert_id)}">Close with a note</button></div>` : ""}</div>`;
+    $("main").innerHTML = `<div class="page-head"><h2>Alerts</h2><p>Things patients raised by phone or WhatsApp that need a person. Emergencies are also sent straight to the treating doctor.</p></div>
+      ${open.length ? `<div class="cards">${open.map(card).join("")}</div>` : `<div class="empty">No open alerts.</div>`}
+      ${closed.length ? `<details class="closed"><summary>Closed in the last 2 days (${closed.length})</summary><div class="cards">${closed.map(card).join("")}</div></details>` : ""}`;
+    document.querySelectorAll("[data-ack]").forEach((b) => b.onclick = () => act(b, "desk_alert_ack", { alert_id: b.dataset.ack }, () => "Marked as yours. Close it with a note when it's sorted."));
+    document.querySelectorAll("[data-resolve]").forEach((b) => b.onclick = () => openSheet(`<h3>Close this alert</h3><p>Write what was done, so the team can see it later.</p>
+      <label>What was done<textarea id="fNote" maxlength="1000" placeholder="e.g. Called the patient, Dr A spoke to her, follow-up booked for Thursday"></textarea></label>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Close alert</button></div>`,
+      () => submit("desk_alert_resolve", { alert_id: b.dataset.resolve, note: $("fNote").value }, "Alert closed.")));
+  }
+
+  // ---------- Billing ----------
+  const rupees = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const BILL = { unpaid: ["Not paid", "bad"], partially_paid: ["Part paid", "warn"], paid: ["Paid", "good"], refunded: ["Refunded", ""], cancelled: ["Cancelled", ""] };
+  function billTotals(v, disc) {
+    let sub = 0, gst = 0; v.lines.forEach((l) => { const net = l.quantity * l.unit_price * (1 - disc / 100); sub += net; gst += net * l.gst_rate / 100; });
+    return { sub, gst, total: Math.round((sub + gst) * 100) / 100, off: v.subtotal - sub };
+  }
+  function drawBilling() {
+    const B = data.billing;
+    const ready = B.ready.map((v) => `<div class="card" data-visit="${esc(v.visit_id)}">
+        <div class="top"><strong>${esc(v.token || "")} · ${esc(v.patient)}</strong><span class="sub" style="color:var(--muted)">${esc(v.doctor || "")}</span>
+          <span class="when">Sent by the doctor ${esc(v.date)} at ${esc(v.sent)}</span></div>
+        <table style="margin-top:10px"><tbody>${v.lines.map((l) => `<tr><td>${esc(l.description)}${Number(l.quantity) !== 1 ? ` × ${Number(l.quantity)}` : ""}${l.note ? `<div class="sub">${esc(l.note)}</div>` : ""}</td>
+          <td style="text-align:right;white-space:nowrap">${rupees(l.amount)}</td></tr>`).join("")}</tbody></table>
+        <div class="billfoot"><label>Discount %<input type="number" min="0" max="100" step="1" value="0" data-disc="${esc(v.visit_id)}"></label>
+          <div class="billsum" id="sum-${esc(v.visit_id)}"></div>
+          <button class="btn" data-make="${esc(v.visit_id)}">Make bill</button></div></div>`).join("");
+    const bills = B.bills.map((b) => `<tr><td><strong>${esc(b.patient)}</strong><div class="sub">${esc(b.number || "")} · ${esc(b.issued)}</div></td>
+        <td>${esc(b.items || "")}</td><td style="white-space:nowrap">${rupees(b.total)}${Number(b.paid) > 0 && b.status !== "paid" ? `<div class="sub">${rupees(b.paid)} paid</div>` : ""}</td>
+        <td><span class="tag ${BILL[b.status]?.[1] || ""}">${esc(BILL[b.status]?.[0] || b.status)}</span>${b.paid_by ? `<div class="sub">${esc(b.paid_by.replace("Upi", "UPI"))}</div>` : ""}</td>
+        <td style="white-space:nowrap">${["unpaid", "partially_paid"].includes(b.status) ? `<button class="btn small" data-pay="${esc(b.invoice_id)}" data-due="${esc(b.due)}" data-name="${esc(b.patient)}" data-number="${esc(b.number)}">Record payment</button>
+          <button class="btn quiet small" data-link="${esc(b.invoice_id)}" data-name="${esc(b.patient)}">Payment link</button>` : ""}
+          <button class="btn quiet small" data-billpdf="${esc(b.invoice_id)}">PDF</button>
+          ${b.status === "paid" ? `<button class="btn quiet small" data-billsend="${esc(b.invoice_id)}" data-name="${esc(b.patient)}" data-number="${esc(b.number)}">Send PDF</button>` : ""}</td></tr>`).join("");
+    $("main").innerHTML = `<div class="page-head"><h2>Billing</h2><p>Doctors send treatments from their app. Make the bill, then record the payment.</p></div>
+      <h3 class="subhead">Ready to bill</h3>${ready ? `<div class="cards">${ready}</div>` : `<div class="empty">Nothing waiting. Bills appear here when a doctor sends a patient's treatments.</div>`}
+      ${B.with_doctor.length ? `<p style="color:var(--muted);margin:12px 0 0">Doctor still adding treatments: ${B.with_doctor.map((w) => `${esc(w.token)} ${esc(w.patient)}`).join(", ")}</p>` : ""}
+      <h3 class="subhead" style="margin-top:26px">Bills</h3>${bills ? `<table><thead><tr><th>Patient</th><th>Treatments</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>${bills}</tbody></table>`
+        : `<div class="empty">No bills in the last 2 days.</div>`}`;
+    const upd = (id) => { const v = B.ready.find((x) => x.visit_id === id), d = Math.min(100, Math.max(0, Number(document.querySelector(`[data-disc="${id}"]`).value) || 0)), t = billTotals(v, d);
+      $(`sum-${id}`).innerHTML = `${d ? `<span>Discount −${rupees(t.off)}</span>` : ""}<span>GST ${rupees(t.gst)}</span><strong>Total ${rupees(t.total)}</strong>`; };
+    B.ready.forEach((v) => upd(v.visit_id));
+    document.querySelectorAll("[data-disc]").forEach((i) => i.oninput = () => upd(i.dataset.disc));
+    document.querySelectorAll("[data-make]").forEach((b) => b.onclick = () => {
+      const id = b.dataset.make, v = B.ready.find((x) => x.visit_id === id), d = Math.min(100, Math.max(0, Number(document.querySelector(`[data-disc="${id}"]`).value) || 0)), t = billTotals(v, d);
+      openSheet(`<h3>Make the bill for ${esc(v.patient)}?</h3><p>${d ? `With ${d}% discount. ` : ""}Total ${rupees(t.total)} including GST. The bill gets its number now and can't be changed afterwards.</p>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Make bill</button></div>`,
+        () => submit("desk_bill_create", { visit_id: id, discount_pct: d }, (r) => `Bill ${r.number} made: ${rupees(r.total)}. Record the payment when they pay.`));
+    });
+    document.querySelectorAll("[data-link]").forEach((b) => b.onclick = () => openSheet(`<h3>Payment link for ${esc(b.dataset.name)}</h3>
+      <p>For paying from home. At the desk, the clinic's own UPI QR or card machine costs less: Razorpay keeps about 2.36% of each payment.</p>
+      <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="fWa" checked style="width:auto;margin:0"> Also send it to the patient on WhatsApp</label>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Make link</button></div>`,
+      async () => {
+        $("fGo").disabled = true;
+        try {
+          const r = await api("desk_bill_link", { invoice_id: b.dataset.link, send_whatsapp: $("fWa").checked });
+          const note = r.mock ? "This is a test link: Razorpay keys haven't been added yet, so it can't take money and wasn't sent to the patient."
+            : r.whatsapp_queued ? "Sent to the patient on WhatsApp." : $("fWa").checked ? "Not sent on WhatsApp: the patient hasn't agreed to WhatsApp messages. Share it another way." : "Not sent on WhatsApp.";
+          openSheet(`<h3>Payment link for bill ${esc(r.number)}</h3><p>${esc(note)}</p>
+            <label>Link<input type="text" id="fLink" readonly value="${esc(r.link_url)}"></label>
+            <p style="font-size:14px">When the patient pays, the bill turns Paid here by itself.</p>
+            <div class="acts"><button class="btn quiet" id="fCopy">Copy link</button><button class="btn" data-close>Done</button></div>`);
+          $("fCopy").onclick = async () => { try { await navigator.clipboard.writeText(r.link_url); toast("Link copied."); } catch (_) { $("fLink").select(); } };
+          refresh(true);
+        } catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); if ($("fGo")) $("fGo").disabled = false; }
+      }));
+    document.querySelectorAll("[data-billpdf]").forEach((b) => b.onclick = () => openPdf("invoice", b.dataset.billpdf));
+    document.querySelectorAll("[data-billsend]").forEach((b) => b.onclick = () => openSheet(`<h3>Send bill ${esc(b.dataset.number)} to ${esc(b.dataset.name)}?</h3>
+      <p>They get the paid bill as a PDF on WhatsApp. Paid bills are sent automatically, so only resend if they ask for it again.</p>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Send PDF</button></div>`,
+      () => submit("desk_bill_pdf_send", { invoice_id: b.dataset.billsend }, (r) => `Bill PDF is on its way to ${r.to}.`)));
+    document.querySelectorAll("[data-pay]").forEach((b) => b.onclick = () => openSheet(`<h3>Payment from ${esc(b.dataset.name)}</h3><p>Bill ${esc(b.dataset.number)} · ${rupees(b.dataset.due)} due</p>
+      <div class="methods" role="radiogroup" aria-label="Paid by">${[["upi", "UPI"], ["cash", "Cash"], ["card", "Card"]].map(([v, l], i) =>
+        `<label class="method"><input type="radio" name="fMethod" value="${v}" ${i === 0 ? "checked" : ""}> ${l}</label>`).join("")}</div>
+      <div class="two"><label>Amount (₹)<input type="number" id="fAmt" min="1" step="1" value="${esc(b.dataset.due)}"></label>
+        <label>Reference (optional)<input type="text" id="fRef" maxlength="100" placeholder="UPI or card reference"></label></div>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Record payment</button></div>`,
+      () => submit("desk_bill_paid", { invoice_id: b.dataset.pay, method: document.querySelector('[name="fMethod"]:checked').value, amount: $("fAmt").value, reference: $("fRef").value },
+        (r) => r.status === "paid" ? `Bill ${r.number} paid in full.` : `Recorded. ${rupees(r.due)} still due.`)));
+  }
+
+  // ---------- Quotes ----------
+  let qEdit = null, qTreat = null, qSearchT = null;
+  const QS = { draft: ["Draft", ""], sent: ["Sent", "warn"], accepted: ["Accepted", "good"], expired: ["Expired", "bad"] };
+  async function openPdf(kind, id) {
+    const w = window.open("", "_blank");
+    try { const r = await api("desk_doc_pdf", { kind, id }); if (w) w.location = r.url; else location.href = r.url; }
+    catch (e) { if (w) w.close(); if (!["locked", "device"].includes(e.message)) toast(e.message); }
+  }
+  const qItems = (q) => q.items.map((it) => esc(it.description) + (Number(it.quantity) !== 1 ? ` × ${Number(it.quantity)}` : "")).join(", ");
+  function drawQuotes() {
+    if (qEdit) return drawQuoteEditor();
+    const Q = data.quotes;
+    const accepted = Q.accepted.map((q) => `<div class="card"><div class="top"><strong>${esc(q.patient)}</strong><span class="tag good">Accepted</span>
+        <span class="when">${esc(q.accepted_at || "")}</span></div>
+      <div class="summary">${qItems(q)} · <strong>${rupees(q.total)}</strong></div>
+      <div class="facts"><span>${esc(q.phone || "")}</span><span>${esc(q.number)}</span>${q.by ? `<span>Made by ${esc(q.by)}</span>` : ""}</div>
+      <div class="acts"><button class="btn" data-qdone="${esc(q.quotation_id)}" data-name="${esc(q.patient)}">Booked or sorted</button>
+        <button class="btn quiet" data-qpdf="${esc(q.quotation_id)}">View PDF</button>
+        ${q.items.length === 1 && q.items[0].service_id && Number(q.items[0].quantity) >= 2 ? `<button class="btn quiet" data-qpkg="${esc(q.quotation_id)}">Sell as package</button>` : ""}</div></div>`).join("");
+    const rows = Q.recent.map((q) => { const st = QS[q.status] || [q.status, ""];
+      return `<tr><td><strong>${esc(q.patient)}</strong><div class="sub">${esc(q.number)} · ${esc(q.issue_date)}${q.by ? " · " + esc(q.by) : ""}</div></td>
+        <td>${qItems(q)}</td><td style="white-space:nowrap">${rupees(q.total)}</td>
+        <td><span class="tag ${st[1]}">${esc(st[0])}</span>${q.status === "sent" ? `<div class="sub">until ${esc(q.valid_until)}</div>` : ""}</td>
+        <td style="white-space:nowrap"><button class="btn quiet small" data-qpdf="${esc(q.quotation_id)}">PDF</button>
+          ${q.status === "draft" ? `<button class="btn quiet small" data-qedit="${esc(q.quotation_id)}">Edit</button><button class="btn small" data-qsend="${esc(q.quotation_id)}">Send</button>` : ""}
+          ${["draft", "sent"].includes(q.status) ? `<button class="linkbtn" data-qacc="${esc(q.quotation_id)}">Agreed in person</button><button class="linkbtn" style="color:var(--alert)" data-qcan="${esc(q.quotation_id)}">Cancel</button>` : ""}</td></tr>`; }).join("");
+    $("main").innerHTML = `<div class="page-head"><h2>Quotes</h2><p>Price estimates sent to patients as a PDF on WhatsApp. When a patient taps Accept, the assistant offers to book; if they don't book, they show here to call.</p>
+        <button class="btn" id="qNew" style="margin-left:auto">New quotation</button></div>
+      <h3 class="subhead">Accepted, call to book</h3>${accepted ? `<div class="cards">${accepted}</div>` : `<div class="empty">No accepted quotes waiting.</div>`}
+      <h3 class="subhead" style="margin-top:26px">Recent quotes</h3>${rows ? `<table><thead><tr><th>Patient</th><th>Treatments</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
+        : `<div class="empty">No quotes in the last 60 days.</div>`}`;
+    const all = [...Q.accepted, ...Q.recent], find = (id) => all.find((q) => q.quotation_id === id);
+    $("qNew").onclick = () => startQuote(null);
+    document.querySelectorAll("[data-qpdf]").forEach((b) => b.onclick = () => openPdf("quotation", b.dataset.qpdf));
+    document.querySelectorAll("[data-qedit]").forEach((b) => b.onclick = () => startQuote(find(b.dataset.qedit)));
+    document.querySelectorAll("[data-qpkg]").forEach((b) => b.onclick = () => { const q = find(b.dataset.qpkg), it = q.items[0];
+      sellPackage({ patient: { patient_id: q.patient_id, name: q.patient, phone: q.phone }, service_id: it.service_id, sessions: Number(it.quantity),
+        unit_price: Number(it.unit_price), discount_pct: Number(it.discount_pct) || 0, quotation_id: q.quotation_id, number: q.number }); });
+    document.querySelectorAll("[data-qdone]").forEach((b) => b.onclick = () => act(b, "desk_quote_status", { quotation_id: b.dataset.qdone, to: "followed_up" }, () => `${b.dataset.name} marked as sorted.`));
+    document.querySelectorAll("[data-qsend]").forEach((b) => b.onclick = () => { const q = find(b.dataset.qsend);
+      openSheet(`<h3>Send ${esc(q.number)} to ${esc(q.patient)}?</h3><p>They get the PDF (${rupees(q.total)}) on WhatsApp at ${esc(q.phone)} and can tap Accept. After sending it can't be changed.</p>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Send on WhatsApp</button></div>`,
+        () => submit("desk_quote_send", { quotation_id: q.quotation_id }, (r) => `Quotation ${r.number} is on its way to ${r.to}.`)); });
+    document.querySelectorAll("[data-qacc]").forEach((b) => b.onclick = () => { const q = find(b.dataset.qacc);
+      openSheet(`<h3>Mark ${esc(q.number)} as agreed?</h3><p>Use this when ${esc(q.patient)} says yes in person or on the phone. Book their appointment as usual.</p>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Mark as agreed</button></div>`,
+        () => submit("desk_quote_status", { quotation_id: q.quotation_id, to: "accepted" }, `${q.number} marked as agreed.`)); });
+    document.querySelectorAll("[data-qcan]").forEach((b) => b.onclick = () => { const q = find(b.dataset.qcan);
+      openSheet(`<h3>Cancel ${esc(q.number)}?</h3><p>${q.status === "sent" ? `${esc(q.patient)} won't be able to accept it any more. They aren't sent a message about this.` : "The draft is removed."}</p>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Keep it</button><button class="btn danger" id="fGo">Cancel quotation</button></div>`,
+        () => submit("desk_quote_status", { quotation_id: q.quotation_id, to: "cancelled" }, `${q.number} cancelled.`)); });
+  }
+  async function startQuote(q) {
+    if (!qTreat) { try { qTreat = (await api("desk_treatments")).treatments; } catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); return; } }
+    qEdit = q ? { quotation_id: q.quotation_id, patient: { patient_id: q.patient_id, name: q.patient, phone: q.phone }, valid_days: q.valid_days, notes: q.notes || "",
+        items: q.items.map((it) => ({ service_id: it.service_id || "", quantity: Number(it.quantity), unit_price: Number(it.unit_price), discount_pct: Number(it.discount_pct) })) }
+      : { quotation_id: null, patient: null, valid_days: 15, notes: "", items: [{ service_id: "", quantity: 1, unit_price: "", discount_pct: 0 }], results: [] };
+    drawQuoteEditor();
+  }
+  function qTotals() {
+    let gross = 0, disc = 0, gst = 0;
+    qEdit.items.forEach((l) => { const sv = qTreat.find((x) => x.service_id === l.service_id); const g = (Number(l.quantity) || 0) * (Number(l.unit_price) || 0), d = g * (Number(l.discount_pct) || 0) / 100;
+      gross += g; disc += d; gst += (g - d) * ((sv ? sv.gst_rate : 18) || 0) / 100; });
+    return { gross, disc, gst, total: gross - disc + gst };
+  }
+  function drawQuoteEditor() {
+    const e = qEdit, t = qTotals();
+    const groups = {}; qTreat.forEach((x) => (groups[x.category || "Other"] = groups[x.category || "Other"] || []).push(x));
+    const sel = (l, i) => `<select data-i="${i}" data-f="service_id"><option value="">Choose a treatment…</option>${Object.entries(groups).map(([g, list]) =>
+      `<optgroup label="${esc(g[0].toUpperCase() + g.slice(1))}">${list.map((x) => `<option value="${esc(x.service_id)}" ${x.service_id === l.service_id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</optgroup>`).join("")}</select>`;
+    $("main").innerHTML = `<div class="page-head"><h2>${e.quotation_id ? "Edit draft quotation" : "New quotation"}</h2><p>GST is added on top of the prices, as on bills.</p></div>
+      <div class="qed"><h3>Patient</h3>${e.patient ? `<div class="chosen"><span><strong>${esc(e.patient.name)}</strong> <span style="color:var(--muted)">${esc(e.patient.phone || "")}${e.patient.code ? " · " + esc(e.patient.code) : ""}</span></span>
+          ${e.quotation_id ? "" : `<button class="linkbtn" id="qChange" style="margin-left:auto">Change</button>`}</div>`
+        : `<label>Search by name, phone or patient ID<input id="qFind" autocomplete="off" placeholder="e.g. Priya or 98200"></label><div class="pick" id="qPick"></div>`}</div>
+      <div class="qed"><h3>Treatments</h3>${e.items.map((l, i) => { const sv = qTreat.find((x) => x.service_id === l.service_id);
+          const range = sv ? (Number(sv.price_min) === Number(sv.price_max) ? `Usual ${rupees(sv.price_min)}` : `Usual ${rupees(sv.price_min)}–${rupees(sv.price_max)}`) : "";
+          const net = (Number(l.quantity) || 0) * (Number(l.unit_price) || 0) * (1 - (Number(l.discount_pct) || 0) / 100);
+          return `<div class="qline"><label class="svc">Treatment${sel(l, i)}</label>
+            <label>Sessions<input type="number" min="1" max="100" step="1" data-i="${i}" data-f="quantity" value="${esc(l.quantity)}"></label>
+            <label>Price each (₹)<input type="number" min="0" step="1" data-i="${i}" data-f="unit_price" value="${esc(l.unit_price ?? "")}"></label>
+            <label>Discount %<input type="number" min="0" max="100" step="1" data-i="${i}" data-f="discount_pct" value="${esc(l.discount_pct ?? 0)}"></label>
+            <div class="amt"><strong>${rupees(net)}</strong><span class="sub">${esc(range)}</span><button class="linkbtn" style="color:var(--alert)" data-qrm="${i}">Remove</button></div></div>`; }).join("")}
+        <button class="btn quiet" id="qAdd" style="margin-top:10px">Add a treatment</button>
+        <div class="qmeta"><label>Valid for (days)<input type="number" id="qDays" min="1" max="180" value="${esc(e.valid_days)}"></label>
+          <label>Note on the quotation (optional)<textarea id="qNotes" maxlength="1000" placeholder="e.g. 4 sessions two weeks apart">${esc(e.notes)}</textarea></label></div>
+        <div class="qsum"><span>Before discount ${rupees(t.gross)}</span>${t.disc ? `<span>Discount −${rupees(t.disc)}</span>` : ""}<span>GST ${rupees(t.gst)}</span><strong>Estimated total ${rupees(t.total)}</strong></div>
+        <div class="err" id="qErr" hidden></div>
+        <div class="qacts"><button class="btn quiet" id="qBack">Back to quotes</button><span class="sp"></span>
+          <button class="btn quiet" id="qSave">Save draft</button><button class="btn" id="qSend">Save and send on WhatsApp</button></div></div>`;
+    const readMeta = () => { if ($("qDays")) e.valid_days = $("qDays").value; if ($("qNotes")) e.notes = $("qNotes").value; };
+    if ($("qFind")) {
+      $("qFind").oninput = () => { clearTimeout(qSearchT); const v = $("qFind").value.trim();
+        qSearchT = setTimeout(async () => {
+          if (v.length < 2) { $("qPick").innerHTML = ""; return; }
+          try { const r = await api("desk_patients", { q: v }); if (!$("qPick")) return;
+            $("qPick").innerHTML = r.patients.length ? r.patients.map((p, i) => `<button data-pk="${i}"><strong>${esc(p.name)}</strong> <span class="sub">${esc(p.phone)} · ${esc(p.code || "")}</span></button>`).join("")
+              : `<p style="color:var(--muted);margin:4px 0">No patient found. New patients are added when they book or check in.</p>`;
+            $("qPick").querySelectorAll("[data-pk]").forEach((b) => b.onclick = () => { readMeta(); e.patient = r.patients[+b.dataset.pk]; drawQuoteEditor(); });
+          } catch (er) { if (!["locked", "device"].includes(er.message)) toast(er.message); }
+        }, 250); };
+      $("qFind").focus();
+    }
+    if ($("qChange")) $("qChange").onclick = () => { readMeta(); e.patient = null; drawQuoteEditor(); };
+    document.querySelectorAll(".qline [data-f]").forEach((inp) => inp.onchange = () => { readMeta(); const l = e.items[+inp.dataset.i]; l[inp.dataset.f] = inp.value;
+      if (inp.dataset.f === "service_id") { const sv = qTreat.find((x) => x.service_id === inp.value); if (sv) l.unit_price = Number(sv.price_min); }
+      setTimeout(drawQuoteEditor, 0); });
+    document.querySelectorAll("[data-qrm]").forEach((b) => b.onclick = () => { readMeta(); e.items.splice(+b.dataset.qrm, 1); if (!e.items.length) e.items.push({ service_id: "", quantity: 1, unit_price: "", discount_pct: 0 }); drawQuoteEditor(); });
+    $("qAdd").onclick = () => { readMeta(); e.items.push({ service_id: "", quantity: 1, unit_price: "", discount_pct: 0 }); drawQuoteEditor(); };
+    $("qBack").onclick = () => { qEdit = null; refresh(); };
+    const save = async (send) => {
+      readMeta(); const err = (m) => { $("qErr").textContent = m; $("qErr").hidden = false; };
+      if (!e.patient) return err("Choose the patient first.");
+      if (e.items.some((l) => !l.service_id)) return err("Choose a treatment on every line, or remove the empty one.");
+      if (e.items.some((l) => l.unit_price === "" || Number(l.unit_price) < 0)) return err("Add a price on every line.");
+      const go = async () => {
+        document.querySelectorAll(".qed .btn").forEach((b) => b.disabled = true);
+        try {
+          const q = await api("desk_quote_save", { quotation_id: e.quotation_id, patient_id: e.patient.patient_id, valid_days: Number(e.valid_days) || 15, notes: e.notes, items: e.items });
+          let msg = `Saved as draft ${q.number}. Not sent yet.`;
+          if (send) { const r = await api("desk_quote_send", { quotation_id: q.quotation_id }); msg = `Quotation ${r.number} is on its way to ${r.to}.`; }
+          closeSheet(); qEdit = null; toast(msg); refresh();
+        } catch (er) { closeSheet(); if (!["locked", "device"].includes(er.message)) { if ($("qErr")) { $("qErr").textContent = er.message; $("qErr").hidden = false; } else toast(er.message); }
+          document.querySelectorAll(".qed .btn").forEach((b) => b.disabled = false); }
+      };
+      if (!send) return go();
+      openSheet(`<h3>Send this quotation to ${esc(e.patient.name)}?</h3><p>They get the PDF (${rupees(qTotals().total)}) on WhatsApp and can tap Accept. After sending it can't be changed.</p>
+        <div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Send on WhatsApp</button></div>`, go);
+    };
+    $("qSave").onclick = () => save(false); $("qSend").onclick = () => save(true);
+  }
+
+  // ---------- Bookings to move ----------
+  const WA = { queued: "Waiting to send", sending: "Sending", sent: "Sent", mocked: "Test number, not sent", failed: "Couldn't send", cancelled: "Cancelled", "not sent": "Not sent (no WhatsApp permission)" };
+  const CALL = { queued: "Waiting to call", sending: "Calling", sent: "Called", mocked: "Test number, not called", failed: "Couldn't call", cancelled: "No call (no permission)", "not called": "No call (no permission)" };
+  function drawMove() {
+    const list = data.move.bookings;
+    $("main").innerHTML = `<div class="page-head"><h2>Bookings to move</h2><p>Patients whose doctor will be away. They've been contacted automatically; call anyone who hasn't moved their booking yet.</p></div>
+      ${list.length ? `<table><thead><tr><th>Patient</th><th>Booked for</th><th>WhatsApp</th><th>Phone call</th><th></th></tr></thead><tbody>${list.map((b) => `
+        <tr><td><strong>${esc(b.patient)}</strong> ${b.urgent ? `<span class="tag bad">Follow up now</span>` : ""}<div class="sub"><a href="tel:${esc(b.phone)}">${esc(b.phone)}</a> · ${esc(b.service)}</div></td>
+          <td>${esc(b.was_booked_for)}<div class="sub">${esc(b.doctor)}${b.doctor_back_that_day ? ` · <span class="tag good">Doctor available again that day</span>` : ""}</div></td>
+          <td>${esc(WA[b.whatsapp] || b.whatsapp)}</td>
+          <td>${esc(CALL[b.call] || b.call)}${b.call_attempts > 1 ? ` <span class="sub">(${b.call_attempts} tries)</span>` : ""}</td>
+          <td><button class="btn quiet small" data-clear="${esc(b.appointment_id)}" data-name="${esc(b.patient)}" data-back="${b.doctor_back_that_day ? 1 : ""}">Sorted</button></td></tr>`).join("")}</tbody></table>`
+      : `<div class="empty">Nothing to move. When a doctor marks days away, bookings that need a new date show up here.</div>`}`;
+    document.querySelectorAll("[data-clear]").forEach((b) => b.onclick = () => openSheet(`<h3>Take ${esc(b.dataset.name)} off this list?</h3>
+      <p>Do this when you've sorted it with the patient${b.dataset.back ? ", or to keep the booking now that the doctor is available that day" : ""}. The booking stays as it is and its reminders start again. To move or cancel it, do that first by phone or WhatsApp.</p>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Take off the list</button></div>`,
+      () => submit("desk_to_move_clear", { appointment_id: b.dataset.clear }, "Taken off the list.")));
+  }
+
+  // ---------- Doctors ----------
+  const DAYS = [["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["fri", "Fri"], ["sat", "Sat"], ["sun", "Sun"]];
+  const fmt12 = (t) => { const [hh, mm] = t.split(":").map(Number); return `${(hh % 12) || 12}${mm ? ":" + String(mm).padStart(2, "0") : ""}${hh < 12 ? "am" : "pm"}`; };
+  const todayIso = () => { const d = new Date(Date.now() + 5.5 * 3600e3); return d.toISOString().slice(0, 10); };
+  function drawDoctors() {
+    const D = data.doctors;
+    $("main").innerHTML = `<div class="page-head"><h2>Doctors</h2><p>Working hours decide which times patients are offered. Days away move existing bookings to another day with the same doctor.</p></div>
+      <div class="cards">${D.doctors.map((d) => `<div class="card">
+        <div class="top"><strong>${esc(d.name)}</strong>${d.room ? `<span class="room">${esc(d.room)}</span>` : ""}
+          <span class="when">${D.can_edit_hours ? `<button class="btn quiet small" data-hours="${esc(d.doctor_id)}">Change hours</button>` : "Only the admin can change hours"}</span></div>
+        <div class="week">${DAYS.map(([k, l]) => { const s = d.working_hours[k] || []; return `<div class="${s.length ? "" : "off"}"><b>${l}</b>${s.length ? s.map((x) => `${fmt12(x[0])}–${fmt12(x[1])}`).join("<br>") : "Off"}</div>`; }).join("")}</div>
+        <h3 style="font-size:15px;color:var(--muted);margin:0 0 6px">Days away</h3>
+        ${d.away.length ? `<div class="awaylist">${d.away.map((a) => `<div><span>${esc(a.single_day ? a.from : `${a.from} to ${a.to}`)}${a.reason ? ` · ${esc(a.reason)}` : ""}</span>
+            <button class="linkbtn" data-unaway="${esc(a.id)}" data-doc="${esc(d.doctor_id)}" data-label="${esc(a.single_day ? a.from : `${a.from} to ${a.to}`)}">Remove</button></div>`).join("")}</div>`
+          : `<p style="color:var(--muted);margin:0 0 10px">None planned.</p>`}
+        <button class="btn quiet" data-away="${esc(d.doctor_id)}" data-name="${esc(d.name)}">Mark ${esc(d.name.replace(/^Dr\.?\s*/, "Dr "))} away</button>
+      </div>`).join("")}</div>`;
+    document.querySelectorAll("[data-away]").forEach((b) => b.onclick = () => openSheet(`<h3>Mark ${esc(b.dataset.name)} away</h3>
+      <p>Patients already booked on these days are told by WhatsApp and phone call, and offered another day with the same doctor.</p>
+      <div class="two"><label>First day<input type="date" id="fFrom" min="${todayIso()}"></label><label>Last day<input type="date" id="fTo" min="${todayIso()}"></label></div>
+      <label>Reason (optional, staff only)<input type="text" id="fReason" maxlength="200" placeholder="e.g. Conference"></label>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Mark away</button></div>`,
+      () => submit("desk_away_add", { doctor_id: b.dataset.away, starts_on: $("fFrom").value, ends_on: $("fTo").value || $("fFrom").value, reason: $("fReason").value },
+        (r) => r.existing_bookings ? `Marked away. ${r.existing_bookings} booked patient${r.existing_bookings > 1 ? "s are" : " is"} being contacted to move.` : "Marked away. Nobody was booked on those days.")));
+    document.querySelectorAll("[data-unaway]").forEach((b) => b.onclick = () => openSheet(`<h3>Remove ${esc(b.dataset.label)}?</h3>
+      <p>The doctor becomes bookable on these days again. Anyone already contacted to move stays on the Bookings to move list, so you can tell them they can keep their time.</p>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Remove</button></div>`,
+      () => submit("desk_away_remove", { doctor_id: b.dataset.doc, id: b.dataset.unaway }, "Removed.")));
+    document.querySelectorAll("[data-hours]").forEach((b) => b.onclick = () => editHours(D.doctors.find((d) => d.doctor_id === b.dataset.hours)));
+  }
+  function editHours(d) {
+    openSheet(`<h3>${esc(d.name)}: working hours</h3><p>New bookings are only offered inside these hours. Existing bookings don't move.</p>
+      <div class="hours-grid">${DAYS.map(([k, l]) => { const s = (d.working_hours[k] || [])[0];
+        return `<span class="day">${l}</span><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" data-on="${k}" ${s ? "checked" : ""} style="width:auto;margin:0"> Works</label>
+          <input type="time" data-from="${k}" value="${s ? s[0] : "10:00"}" ${s ? "" : "disabled"} aria-label="${l} start"><input type="time" data-to="${k}" value="${s ? s[1] : "18:00"}" ${s ? "" : "disabled"} aria-label="${l} end">`; }).join("")}</div>
+      ${DAYS.some(([k]) => (d.working_hours[k] || []).length > 1) ? `<p style="margin-top:10px">Some days have a break in them now; saving here keeps one stretch per day.</p>` : ""}
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save hours</button></div>`,
+      async () => {
+        const wh = {}; DAYS.forEach(([k]) => { wh[k] = document.querySelector(`[data-on="${k}"]`).checked ? [[document.querySelector(`[data-from="${k}"]`).value, document.querySelector(`[data-to="${k}"]`).value]] : []; });
+        await submit("desk_hours_set", { doctor_id: d.doctor_id, working_hours: wh }, (r) => {
+          if (r.bookings_outside.length) setTimeout(() => openSheet(`<h3>Hours saved</h3><p>These bookings are now outside ${esc(d.name)}'s hours. They haven't been moved; call the patients to agree a new time.</p>
+            <ul>${r.bookings_outside.map((x) => `<li>${esc(x.when)} · ${esc(x.patient)} · <a href="tel:${esc(x.phone)}">${esc(x.phone)}</a></li>`).join("")}</ul>
+            <div class="acts"><button class="btn" data-close>OK</button></div>`), 50);
+          return "Hours saved.";
+        });
+      });
+    document.querySelectorAll("[data-on]").forEach((c) => c.onchange = () => { const k = c.dataset.on;
+      document.querySelector(`[data-from="${k}"]`).disabled = !c.checked; document.querySelector(`[data-to="${k}"]`).disabled = !c.checked; });
+  }
+
+  // ---------- Staff PINs (admin) ----------
+  function drawStaff() {
+    const S = data.staff.staff, me = data.staff.me;
+    const pinSheet = (id, name) => openSheet(`<h3>PIN for ${esc(name)}</h3>
+      <p>4 to 6 digits. Tell them in person. If they're signed in somewhere else, they'll be signed out.</p>
+      <div class="two"><label>New PIN<input type="password" inputmode="numeric" autocomplete="new-password" id="fPin" maxlength="6"></label>
+        <label>Again<input type="password" inputmode="numeric" autocomplete="new-password" id="fPin2" maxlength="6"></label></div>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save PIN</button></div>`,
+      () => $("fPin").value !== $("fPin2").value ? showErr("The two PINs don't match.") : submit("desk_set_pin", { staff_id: id, pin: $("fPin").value }, "PIN saved."));
+    $("main").innerHTML = `<div class="page-head"><h2>Staff</h2><p>Everyone at the desk signs in with their own PIN, so the record shows who did what.</p>
+        <button class="btn" id="addStaff" style="margin-left:auto">Add a person</button></div>
+      <table><thead><tr><th>Name</th><th>Role</th><th>Sign-in</th><th></th></tr></thead><tbody>${S.map((s) => `<tr style="${s.active ? "" : "opacity:.6"}">
+        <td><strong>${esc(s.name)}</strong>${s.staff_id === me ? ` <span class="tag">You</span>` : ""}<div class="sub">${esc(s.phone || "No phone")}</div></td>
+        <td>${s.role === "admin" ? "Admin" : "Front desk"}</td>
+        <td>${!s.active ? `<span class="tag">Turned off</span>` : s.has_pin ? `<span class="tag good">PIN set</span>` : `<span class="tag warn">No PIN, can't sign in</span>`}
+          <div class="sub">${s.last_signed_in ? `Last signed in ${esc(s.last_signed_in)}` : "Never signed in"}</div></td>
+        <td style="white-space:nowrap">${s.active ? `<button class="btn quiet small" data-pin="${esc(s.staff_id)}" data-name="${esc(s.name)}">${s.has_pin ? "Change PIN" : "Set PIN"}</button>
+            <button class="btn quiet small" data-edit="${esc(s.staff_id)}">Edit</button>` : ""}
+          ${s.staff_id !== me ? `<button class="linkbtn" data-active="${esc(s.staff_id)}" data-to="${s.active ? "" : "1"}" data-name="${esc(s.name)}">${s.active ? "Turn off" : "Turn back on"}</button>` : ""}</td></tr>`).join("")}</tbody></table>
+      <p style="color:var(--muted);margin-top:12px">Doctors sign in with their own tablet app instead. To add a doctor, ask your system admin: they also need a room, a token letter and a tablet.</p>`;
+    $("addStaff").onclick = () => openSheet(`<h3>Add a person</h3><p>They'll appear on the sign-in screen straight away.</p>
+      <label>Full name<input type="text" id="fName" maxlength="80" autocomplete="off"></label>
+      <div class="two"><label>Role<select id="fRole"><option value="front_desk">Front desk</option><option value="admin">Admin</option></select></label>
+        <label>Mobile (optional)<input type="tel" id="fPhone" maxlength="16" placeholder="98200 12345"></label></div>
+      <p style="margin:0 0 8px;font-size:14px">An admin can also change doctors' hours, add and turn off staff, and set PINs.</p>
+      <div class="two"><label>PIN for them<input type="password" inputmode="numeric" autocomplete="new-password" id="fPin" maxlength="6"></label>
+        <label>Again<input type="password" inputmode="numeric" autocomplete="new-password" id="fPin2" maxlength="6"></label></div>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Add</button></div>`,
+      () => $("fPin").value !== $("fPin2").value ? showErr("The two PINs don't match.")
+        : submit("desk_staff_add", { name: $("fName").value, role: $("fRole").value, phone: $("fPhone").value, pin: $("fPin").value }, (r) => `${r.name} added. Tell them their PIN in person.`));
+    document.querySelectorAll("[data-pin]").forEach((b) => b.onclick = () => pinSheet(b.dataset.pin, b.dataset.name));
+    document.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => { const p = S.find((x) => x.staff_id === b.dataset.edit);
+      openSheet(`<h3>Edit ${esc(p.name)}</h3>
+        <label>Full name<input type="text" id="fName" maxlength="80" value="${esc(p.name)}"></label>
+        <label>Role<select id="fRole" ${p.staff_id === me ? "disabled" : ""}><option value="front_desk" ${p.role === "front_desk" ? "selected" : ""}>Front desk</option><option value="admin" ${p.role === "admin" ? "selected" : ""}>Admin</option></select></label>
+        ${p.staff_id === me ? `<p style="font-size:14px">You can't change your own role. Ask another admin.</p>` : ""}
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`,
+        () => submit("desk_staff_update", { staff_id: p.staff_id, name: $("fName").value, role: $("fRole").value }, "Saved.")); });
+    document.querySelectorAll("[data-active]").forEach((b) => b.onclick = () => openSheet(b.dataset.to
+      ? `<h3>Turn ${esc(b.dataset.name)} back on?</h3><p>They can sign in again with their old PIN.</p><div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Turn back on</button></div>`
+      : `<h3>Turn off ${esc(b.dataset.name)}?</h3><p>They're signed out and can't sign in any more. Everything they did stays in the record, and you can turn them back on later.</p>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn danger" id="fGo">Turn off</button></div>`,
+      () => submit("desk_staff_update", { staff_id: b.dataset.active, active: !!b.dataset.to }, b.dataset.to ? "Turned back on." : "Turned off.")));
+  }
+
+
+
+  // ---------- Packages (prepaid sessions) ----------
+  const PKS = { awaiting_payment: ["Waiting for payment", "warn"], active: ["Active", "good"], used_up: ["All used", ""], expired: ["Expired", "bad"], cancelled: ["Cancelled", ""] };
+  function drawPackages() {
+    const P = data.packages.packages;
+    const waiting = P.filter((k) => k.status === "awaiting_payment"), active = P.filter((k) => k.status === "active"), done = P.filter((k) => !["awaiting_payment", "active"].includes(k.status));
+    const row = (k) => { const st = PKS[k.status] || [k.status, ""];
+      return `<tr><td><strong>${esc(k.patient)}</strong><div class="sub">${esc(k.phone || "")} · ${esc(k.code || "")}</div></td>
+        <td>${esc(k.service)}<div class="sub">Sold ${esc(k.sold)} · ${rupees(k.total)}</div></td>
+        <td><strong>${k.sessions_used} of ${k.sessions_total}</strong> used<div class="sub">${k.sessions_left} left</div></td>
+        <td><span class="tag ${st[1]}">${esc(st[0])}</span>${k.expires ? `<div class="sub" style="${k.expires_soon ? "color:var(--alert);font-weight:600" : ""}">${k.status === "expired" ? "Expired" : "Valid until"} ${esc(k.expires)}</div>` : ""}
+          ${k.status === "awaiting_payment" && k.invoice_number ? `<div class="sub">Bill ${esc(k.invoice_number)} · ${rupees(k.invoice_due)} due</div>` : ""}</td>
+        <td style="white-space:nowrap">${["active", "expired"].includes(k.status) && k.sessions_left > 0 ? `<button class="btn quiet small" data-pkext="${esc(k.package_id)}">Extend</button>` : ""}
+          ${k.status === "awaiting_payment" ? `<button class="btn quiet small" data-pkpay>Take payment</button><button class="linkbtn" style="color:var(--alert)" data-pkcan="${esc(k.package_id)}">Cancel</button>` : ""}</td></tr>`; };
+    const table = (list) => `<table><thead><tr><th>Patient</th><th>Treatment</th><th>Sessions</th><th>Status</th><th></th></tr></thead><tbody>${list.map(row).join("")}</tbody></table>`;
+    $("main").innerHTML = `<div class="page-head"><h2>Packages</h2><p>Sessions paid for upfront. A package starts when its bill is fully paid; the doctor then ticks "Use package" on each session, so it isn't charged again.</p>
+        <button class="btn" id="pkNew" style="margin-left:auto">Sell a package</button></div>
+      ${waiting.length ? `<h3 class="subhead">Waiting for payment</h3>${table(waiting)}` : ""}
+      <h3 class="subhead" style="margin-top:${waiting.length ? 26 : 0}px">Active</h3>${active.length ? table(active) : `<div class="empty">No active packages.</div>`}
+      ${done.length ? `<h3 class="subhead" style="margin-top:26px">Finished in the last 30 days</h3>${table(done)}` : ""}`;
+    $("pkNew").onclick = () => sellPackage({});
+    document.querySelectorAll("[data-pkpay]").forEach((b) => b.onclick = () => { tab = "billing"; setTab(); refresh(); });
+    document.querySelectorAll("[data-pkext]").forEach((b) => b.onclick = () => { const k = P.find((x) => x.package_id === b.dataset.pkext);
+      openSheet(`<h3>Extend ${esc(k.patient)}'s ${esc(k.service)} package</h3><p>${k.sessions_left} session${k.sessions_left === 1 ? "" : "s"} left${k.expires ? `, ${k.status === "expired" ? "expired" : "valid until"} ${esc(k.expires)}` : ""}.</p>
+        <label>Extend by (months)<input type="number" id="fMonths" min="1" max="24" value="3"></label>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Extend</button></div>`,
+        () => submit("desk_package_update", { package_id: k.package_id, action: "extend", months: $("fMonths").value }, (r) => `Now valid until ${r.expires}.`)); });
+    document.querySelectorAll("[data-pkcan]").forEach((b) => b.onclick = () => { const k = P.find((x) => x.package_id === b.dataset.pkcan);
+      openSheet(`<h3>Cancel this package?</h3><p>${esc(k.patient)}'s ${esc(k.service)} package and its unpaid bill ${esc(k.invoice_number || "")} are cancelled.</p>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Keep it</button><button class="btn danger" id="fGo">Cancel package</button></div>`,
+        () => submit("desk_package_update", { package_id: k.package_id, action: "cancel" }, "Package cancelled.")); });
+  }
+  async function sellPackage(pre) {
+    if (!qTreat) { try { qTreat = (await api("desk_treatments")).treatments; } catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); return; } }
+    const months = (data.packages && data.packages.default_validity_months) || 12;
+    const f = { patient: pre.patient || null, service_id: pre.service_id || "", sessions: pre.sessions || 6, unit_price: pre.unit_price || "", discount_pct: pre.discount_pct || 0,
+      validity_months: months, notes: "", quotation_id: pre.quotation_id || null };
+    const opts = qTreat.filter((x) => x.category !== "consultation").map((x) => `<option value="${esc(x.service_id)}">${esc(x.name)}</option>`).join("");
+    openSheet(`<h3>Sell a package${pre.number ? ` from ${esc(pre.number)}` : ""}</h3>
+      <p>A bill is made for the full amount. The package starts when the bill is paid in full.</p>
+      <div id="pkWho"></div>
+      <label>Treatment<select id="pkSvc"><option value="">Choose a treatment…</option>${opts}</select></label>
+      <div class="two"><label>Sessions<input type="number" id="pkN" min="2" max="50" value="${esc(f.sessions)}"></label>
+        <label>Price per session (₹, before GST)<input type="number" id="pkPrice" min="1" step="1" value="${esc(f.unit_price)}"></label></div>
+      <div class="two"><label>Discount %<input type="number" id="pkDisc" min="0" max="90" value="${esc(f.discount_pct)}"></label>
+        <label>Valid for (months)<input type="number" id="pkMonths" min="1" max="60" value="${esc(f.validity_months)}"></label></div>
+      <label>Note (optional)<input type="text" id="pkNote" maxlength="300" placeholder="e.g. Sessions every 4–6 weeks"></label>
+      <p id="pkTotal" style="font-weight:700;margin:6px 0 0"></p>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Make the bill</button></div>`, null);
+    $("pkSvc").value = f.service_id;
+    const who = () => { $("pkWho").innerHTML = f.patient
+        ? `<div class="chosen" style="margin-bottom:10px"><span><strong>${esc(f.patient.name)}</strong> <span style="color:var(--muted)">${esc(f.patient.phone || "")}</span></span>${pre.patient ? "" : `<button class="linkbtn" id="pkChange" style="margin-left:auto">Change</button>`}</div>`
+        : `<label>Patient: search by name, phone or ID<input id="pkFind" autocomplete="off" placeholder="e.g. Priya or 98200"></label><div class="pick" id="pkPick" style="margin-bottom:10px"></div>`;
+      if ($("pkChange")) $("pkChange").onclick = () => { f.patient = null; who(); };
+      if ($("pkFind")) { let t; $("pkFind").oninput = () => { clearTimeout(t); const v = $("pkFind").value.trim(); t = setTimeout(async () => {
+        if (v.length < 2) { $("pkPick").innerHTML = ""; return; }
+        try { const r = await api("desk_patients", { q: v }); if (!$("pkPick")) return;
+          $("pkPick").innerHTML = r.patients.length ? r.patients.map((p, i) => `<button data-pp="${i}"><strong>${esc(p.name)}</strong> <span class="sub">${esc(p.phone)} · ${esc(p.code || "")}</span></button>`).join("") : `<p style="color:var(--muted);margin:4px 0">No patient found.</p>`;
+          $("pkPick").querySelectorAll("[data-pp]").forEach((b) => b.onclick = () => { f.patient = r.patients[+b.dataset.pp]; who(); });
+        } catch (er) { if (!["locked", "device"].includes(er.message)) showErr(er.message); } }, 250); }; $("pkFind").focus(); } };
+    const total = () => { const sv = qTreat.find((x) => x.service_id === $("pkSvc").value); const g = (+$("pkN").value || 0) * (+$("pkPrice").value || 0), d = g * (+$("pkDisc").value || 0) / 100;
+      const gst = (g - d) * ((sv ? sv.gst_rate : 18) || 0) / 100;
+      $("pkTotal").textContent = g ? `Total ${rupees(g - d + gst)} including GST${d ? ` (after ${rupees(d)} discount)` : ""}` : ""; };
+    $("pkSvc").onchange = () => { const sv = qTreat.find((x) => x.service_id === $("pkSvc").value); if (sv && !$("pkPrice").value) $("pkPrice").value = Number(sv.price_min); total(); };
+    ["pkN", "pkPrice", "pkDisc"].forEach((id) => $(id).oninput = total);
+    who(); total();
+    $("fGo").onclick = () => {
+      if (!f.patient) return showErr("Choose the patient.");
+      if (!$("pkSvc").value) return showErr("Choose the treatment.");
+      submit("desk_package_sell", { patient_id: f.patient.patient_id, service_id: $("pkSvc").value, sessions: $("pkN").value, unit_price: $("pkPrice").value,
+        discount_pct: $("pkDisc").value, validity_months: $("pkMonths").value, notes: $("pkNote").value, quotation_id: f.quotation_id },
+        (r) => `Package bill ${r.invoice_number} made for ${rupees(r.total)}. Take payment in Billing; the package starts once it's paid.`);
+    };
+  }
+
+
+  // ---------- Waitlist ----------
+  const WLS = { waiting: ["Waiting", ""], offered: ["Slot offered", "warn"], booked: ["Booked", "good"], cancelled: ["Removed", ""], expired: ["Expired", "bad"] };
+  const TOD = { any: "Any time", morning: "Mornings", afternoon: "Afternoons", evening: "Evenings" };
+  function drawWaitlist() {
+    const E = data.waitlist.entries, open = E.filter((w) => ["waiting", "offered"].includes(w.status)), past = E.filter((w) => !["waiting", "offered"].includes(w.status));
+    const row = (w) => { const st = WLS[w.status] || [w.status, ""];
+      return `<tr><td><strong>${esc(w.patient)}</strong><div class="sub">${esc(w.phone)} · ${esc(w.code || "")}</div></td>
+        <td>${esc(w.service)}<div class="sub">${w.doctor ? esc(w.doctor) : "Any doctor"}</div></td>
+        <td>${esc(w.dates)}<div class="sub">${esc(TOD[w.time_of_day] || w.time_of_day)}</div></td>
+        <td><span class="tag ${st[1]}">${esc(st[0])}</span>${w.booked ? `<div class="sub">${esc(w.booked)}</div>` : w.last_offer ? `<div class="sub">Last offer: ${esc(w.last_offer)}</div>` : ""}
+          ${w.notes ? `<div class="sub">${esc(w.notes)}</div>` : ""}<div class="sub">Added ${esc(w.added)}${w.source === "whatsapp" ? " on WhatsApp" : ""}</div></td>
+        <td>${["waiting", "offered"].includes(w.status) ? `<button class="linkbtn" style="color:var(--alert)" data-wlrm="${esc(w.waitlist_id)}">Remove</button>` : ""}</td></tr>`; };
+    const table = (l) => `<table><thead><tr><th>Patient</th><th>Treatment</th><th>Wants</th><th>Status</th><th></th></tr></thead><tbody>${l.map(row).join("")}</tbody></table>`;
+    $("main").innerHTML = `<div class="page-head"><h2>Waitlist</h2><p>Patients who want an earlier slot. When a booking is cancelled, the first three who match get a WhatsApp message and whoever taps "Book it" first gets the slot.</p>
+        <button class="btn" id="wlNew" style="margin-left:auto">Add to waitlist</button></div>
+      ${open.length ? table(open) : `<div class="empty">Nobody is waiting. Patients can also join from WhatsApp when no time suits them.</div>`}
+      ${past.length ? `<h3 class="subhead" style="margin-top:26px">Last 7 days</h3>${table(past)}` : ""}`;
+    $("wlNew").onclick = addWaitlist;
+    document.querySelectorAll("[data-wlrm]").forEach((b) => b.onclick = () => { const w = E.find((x) => x.waitlist_id === b.dataset.wlrm);
+      openSheet(`<h3>Remove ${esc(w.patient)} from the waitlist?</h3><p>They won't be offered ${esc(w.service)} slots any more. They aren't sent a message about this.</p>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Keep</button><button class="btn danger" id="fGo">Remove</button></div>`,
+        () => submit("desk_waitlist", { remove: w.waitlist_id }, "Removed from the waitlist.")); });
+  }
+  async function addWaitlist() {
+    try { if (!qTreat) qTreat = (await api("desk_treatments")).treatments; if (!data.doctors) data.doctors = await api("desk_doctors"); }
+    catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); return; }
+    const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const t = new Date(), t14 = new Date(Date.now() + 14 * 864e5);
+    let who = null;
+    openSheet(`<h3>Add to waitlist</h3>
+      <div id="wlWho"></div>
+      <label>Treatment<select id="wlSvc"><option value="">Choose a treatment…</option>${qTreat.map((x) => `<option value="${esc(x.service_id)}">${esc(x.name)}</option>`).join("")}</select></label>
+      <label>Doctor<select id="wlDoc"><option value="">Any doctor</option>${data.doctors.doctors.map((d) => `<option value="${esc(d.doctor_id)}">${esc(d.name)}</option>`).join("")}</select></label>
+      <div class="two"><label>From<input type="date" id="wlFrom" value="${iso(t)}"></label><label>To<input type="date" id="wlTo" value="${iso(t14)}"></label></div>
+      <label>Time of day<select id="wlTod">${Object.entries(TOD).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>
+      <label>Note (optional)<input type="text" id="wlNote" maxlength="300" placeholder="e.g. Can come at short notice"></label>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Add</button></div>`, null);
+    const drawWho = () => { $("wlWho").innerHTML = who
+        ? `<div class="chosen" style="margin-bottom:10px"><span><strong>${esc(who.name)}</strong> <span style="color:var(--muted)">${esc(who.phone || "")}</span></span><button class="linkbtn" id="wlChange" style="margin-left:auto">Change</button></div>`
+        : `<label>Patient: search by name, phone or ID<input id="wlFind" autocomplete="off" placeholder="e.g. Priya or 98200"></label><div class="pick" id="wlPick" style="margin-bottom:10px"></div>`;
+      if ($("wlChange")) $("wlChange").onclick = () => { who = null; drawWho(); };
+      if ($("wlFind")) { let tm; $("wlFind").oninput = () => { clearTimeout(tm); const v = $("wlFind").value.trim(); tm = setTimeout(async () => {
+        if (v.length < 2) { $("wlPick").innerHTML = ""; return; }
+        try { const r = await api("desk_patients", { q: v }); if (!$("wlPick")) return;
+          $("wlPick").innerHTML = r.patients.length ? r.patients.map((p, i) => `<button data-wp="${i}"><strong>${esc(p.name)}</strong> <span class="sub">${esc(p.phone)} · ${esc(p.code || "")}</span></button>`).join("") : `<p style="color:var(--muted);margin:4px 0">No patient found.</p>`;
+          $("wlPick").querySelectorAll("[data-wp]").forEach((b) => b.onclick = () => { who = r.patients[+b.dataset.wp]; drawWho(); });
+        } catch (er) { if (!["locked", "device"].includes(er.message)) showErr(er.message); } }, 250); }; $("wlFind").focus(); } };
+    drawWho();
+    $("fGo").onclick = () => {
+      if (!who) return showErr("Choose the patient.");
+      if (!$("wlSvc").value) return showErr("Choose the treatment.");
+      if (!$("wlFrom").value || !$("wlTo").value || $("wlTo").value < $("wlFrom").value) return showErr("Check the dates: the end date can't be before the start.");
+      submit("desk_waitlist", { add: { patient_id: who.patient_id, service_id: $("wlSvc").value, provider_id: $("wlDoc").value, date_from: $("wlFrom").value,
+        date_to: $("wlTo").value, time_of_day: $("wlTod").value, notes: $("wlNote").value } }, `${who.name} is on the waitlist.`);
+    };
+  }
+
+
+  // ---------- Stock ----------
+  const KIND = { purchase: "Arrived", use: "Used", adjust: "Count corrected", expired: "Expired / thrown away", return: "Returned" };
+  const qn = (n) => Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  function drawStock() {
+    const S = data.stock, low = S.items.filter((i) => i.low);
+    $("main").innerHTML = `<div class="page-head"><h2>Stock</h2><p>Doctors record what they use on each treatment, so stock goes down by itself. Add deliveries here, and correct the count after a physical check.</p>
+        ${S.is_admin ? `<button class="btn quiet" id="stNew" style="margin-left:auto">Add an item</button>` : ""}</div>
+      ${low.length ? `<div class="card" style="border-left:6px solid var(--alert);margin-bottom:16px"><strong>Low on stock: ${low.length} item${low.length > 1 ? "s" : ""}</strong>
+        <div class="sub" style="margin-top:4px">${low.map((i) => `${esc(i.name)} (${qn(i.qty)} ${esc(i.unit)} left)`).join(" · ")}</div></div>` : ""}
+      <table><thead><tr><th>Item</th><th>In stock</th><th></th></tr></thead><tbody>${S.items.map((i) => `<tr>
+        <td><strong>${esc(i.name)}</strong><div class="sub">${esc(i.category || "")}</div></td>
+        <td style="white-space:nowrap"><strong style="${i.low ? "color:var(--alert)" : ""}">${qn(i.qty)}</strong> ${esc(i.unit)}${i.low ? ` <span class="tag bad">Low</span>` : ""}
+          <div class="sub">Reorder at ${qn(i.reorder_level)}</div></td>
+        <td style="white-space:nowrap"><button class="btn small" data-stbuy="${esc(i.item_id)}">Delivery arrived</button>
+          <button class="btn quiet small" data-stcount="${esc(i.item_id)}">Correct count</button>
+          ${S.is_admin ? `<button class="linkbtn" data-stset="${esc(i.item_id)}">Settings</button>` : ""}</td></tr>`).join("")}</tbody></table>
+      <h3 class="subhead" style="margin-top:26px">Recent changes</h3>
+      ${S.recent.length ? `<table><thead><tr><th>When</th><th>Item</th><th>Change</th><th>Details</th></tr></thead><tbody>${S.recent.map((m) => `<tr>
+        <td style="white-space:nowrap">${esc(m.when)}</td><td>${esc(m.item)}</td>
+        <td style="white-space:nowrap;font-weight:600;color:${m.change > 0 ? "var(--ok)" : "var(--ink)"}">${m.change > 0 ? "+" : "−"}${qn(Math.abs(m.change))} ${esc(m.unit)}</td>
+        <td>${esc(KIND[m.kind] || m.kind)}${m.patient ? ` · ${esc(m.patient)}` : ""}${m.by ? ` · ${esc(m.by)}` : ""}${m.note ? `<div class="sub">${esc(m.note)}</div>` : ""}</td></tr>`).join("")}</tbody></table>`
+        : `<div class="empty">No changes yet.</div>`}`;
+    const item = (id) => S.items.find((i) => i.item_id === id);
+    const reload = async (r, msg) => { data.stock = r; closeSheet(); toast(msg); drawStock(); };
+    const go = async (args, msg) => { const g = $("fGo"); g.disabled = true; try { reload(await api("desk_stock", args), msg); } catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); g.disabled = false; } };
+    document.querySelectorAll("[data-stbuy]").forEach((b) => b.onclick = () => { const i = item(b.dataset.stbuy);
+      openSheet(`<h3>Delivery: ${esc(i.name)}</h3><p>Now ${qn(i.qty)} ${esc(i.unit)} in stock.</p>
+        <label>How many ${esc(i.unit)} arrived<input type="number" id="stQ" min="0" step="any" inputmode="decimal"></label>
+        <label>Note (optional)<input type="text" id="stN" maxlength="200" placeholder="e.g. supplier invoice number, batch, expiry"></label>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Add to stock</button></div>`,
+        () => go({ action: "purchase", item_id: i.item_id, qty: $("stQ").value, note: $("stN").value }, `Added. ${i.name} updated.`)); });
+    document.querySelectorAll("[data-stcount]").forEach((b) => b.onclick = () => { const i = item(b.dataset.stcount);
+      openSheet(`<h3>Correct the count: ${esc(i.name)}</h3><p>The system says ${qn(i.qty)} ${esc(i.unit)}. Enter what you actually counted, or what was thrown away.</p>
+        <div class="two"><label>Counted on the shelf<input type="number" id="stQ" min="0" step="any" inputmode="decimal"></label>
+          <label>Or: thrown away / expired<input type="number" id="stX" min="0" step="any" inputmode="decimal"></label></div>
+        <label>Reason<input type="text" id="stN" maxlength="200" placeholder="e.g. monthly count, broken vial"></label>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`,
+        () => { if ($("stX").value) return go({ action: "expired", item_id: i.item_id, qty: $("stX").value, note: $("stN").value }, "Saved.");
+          if ($("stQ").value === "") return showErr("Enter the counted amount, or the amount thrown away.");
+          go({ action: "count", item_id: i.item_id, qty: $("stQ").value, note: $("stN").value }, "Count corrected."); }); });
+    document.querySelectorAll("[data-stset]").forEach((b) => b.onclick = () => { const i = item(b.dataset.stset);
+      openSheet(`<h3>${esc(i.name)}</h3>
+        <div class="two"><label>Reorder when down to (${esc(i.unit)})<input type="number" id="stR" min="0" step="any" value="${esc(i.reorder_level)}"></label>
+          <label>Cost per ${esc(i.unit.replace(/s$/, ""))} (₹, optional)<input type="number" id="stC" min="0" step="any" value="${esc(i.cost_per_unit ?? "")}"></label></div>
+        <label class="tick" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="stOff" style="width:20px;height:20px"> No longer used: hide this item</label>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`,
+        () => go({ action: "settings", item_id: i.item_id, reorder_level: $("stR").value, cost_per_unit: $("stC").value, active: !$("stOff").checked }, "Saved.")); });
+    if ($("stNew")) $("stNew").onclick = () => openSheet(`<h3>Add a stock item</h3>
+        <label>Name<input type="text" id="stName" maxlength="120" placeholder="e.g. Hyaluronic acid filler, 1 ml syringe"></label>
+        <div class="two"><label>Counted in<input type="text" id="stUnit" maxlength="20" placeholder="e.g. syringes, ml, units"></label>
+          <label>Group (optional)<input type="text" id="stCat" maxlength="40" placeholder="e.g. injectables"></label></div>
+        <div class="two"><label>Reorder when down to<input type="number" id="stR" min="0" step="any" value="0"></label>
+          <label>Cost per unit (₹, optional)<input type="number" id="stC" min="0" step="any"></label></div>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Add item</button></div>`,
+      () => go({ action: "add_item", name: $("stName").value, unit: $("stUnit").value, category: $("stCat").value, reorder_level: $("stR").value, cost_per_unit: $("stC").value },
+        "Item added. Record its first delivery or count."));
+  }
+
+  // ---------- Reports (admin) ----------
+  const rp = { range: "month", from: "", to: "", test: true };
+  const isoD = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  function rpDates() {
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    if (rp.range === "month") return [isoD(new Date(t.getFullYear(), t.getMonth(), 1)), isoD(t)];
+    if (rp.range === "last") return [isoD(new Date(t.getFullYear(), t.getMonth() - 1, 1)), isoD(new Date(t.getFullYear(), t.getMonth(), 0))];
+    if (rp.range === "90") return [isoD(new Date(t.getTime() - 89 * 864e5)), isoD(t)];
+    if (rp.range === "year") { const fy = t.getMonth() >= 3 ? t.getFullYear() : t.getFullYear() - 1; return [isoD(new Date(fy, 3, 1)), isoD(t)]; }
+    return [rp.from, rp.to];
+  }
+  async function loadReports() {
+    const [from, to] = rpDates();
+    if (!from || !to) return drawReports(null, "Pick both dates.");
+    try { data.reports = await api("desk_reports", { from, to, include_test: rp.test }); data.summary = data.summary || await api("desk_owner_summary_settings"); drawReports(data.reports); }
+    catch (e) { if (!["locked", "device"].includes(e.message)) drawReports(null, e.message); }
+  }
+  const inr = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+  // Horizontal bar list: one series, one hue; value text in ink, bar carries magnitude only.
+  function hbars(rows, label, value, fmt, sub) {
+    const max = Math.max(1, ...rows.map((r) => Number(r[value]) || 0));
+    return `<div class="hb" role="list">${rows.map((r) => { const v = Number(r[value]) || 0;
+      return `<div class="hb-row" role="listitem" tabindex="0" data-tip="${esc(r[label])}: ${esc(fmt(v))}${sub ? " · " + esc(sub(r)) : ""}">
+        <span class="hb-l">${esc(r[label])}</span><span class="hb-t"><span class="hb-b" style="width:${Math.max(1.5, v / max * 100)}%"></span></span>
+        <span class="hb-v">${esc(fmt(v))}</span></div>`; }).join("") || `<p class="sub">Nothing in this period.</p>`}</div>`;
+  }
+  function vbars(rows) { // 12 months collected
+    const max = Math.max(1, ...rows.map((r) => Number(r.collected)));
+    return `<div class="vb">${rows.map((r) => `<div class="vb-c" tabindex="0" data-tip="${esc(r.month)}: ${esc(inr(r.collected))} collected">
+      <span class="vb-t"><span class="vb-b" style="height:${Number(r.collected) ? Math.max(2, r.collected / max * 100) : 0}%"></span></span><span class="vb-l">${esc(r.month.split(" ")[0])}</span></div>`).join("")}</div>`;
+  }
+  function heat(cells) {
+    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], hours = [10, 11, 12, 13, 14, 15, 16, 17, 18];
+    const max = Math.max(1, ...cells.map((c) => c.visits)), get = (d, h) => (cells.find((c) => c.dow === d && c.hour === h) || { visits: 0 }).visits;
+    const steps = ["#F1F5F4", "#CFE3DF", "#9CC7BF", "#5FA196", "#2C766C", "#0E4A45"];
+    return `<div class="hm" style="grid-template-columns:44px repeat(${hours.length},1fr)"><span></span>${hours.map((h) => `<span class="hm-h">${h > 12 ? h - 12 : h}${h >= 12 ? "pm" : "am"}</span>`).join("")}
+      ${days.slice(0, 6).map((d, i) => `<span class="hm-d">${d}</span>${hours.map((h) => { const v = get(i + 1, h);
+        return `<span class="hm-c" tabindex="0" style="background:${steps[v ? Math.min(5, Math.ceil(v / max * 5)) : 0]}${v / max > 0.6 ? ";color:#fff" : ""}" data-tip="${d} ${h > 12 ? h - 12 : h}${h >= 12 ? "pm" : "am"}: ${v} check-in${v === 1 ? "" : "s"}">${v || ""}</span>`; }).join("")}`).join("")}</div>
+      <div class="hm-key"><span>Fewer</span>${steps.map((c) => `<i style="background:${c}"></i>`).join("")}<span>More check-ins</span></div>`;
+  }
+  const SRC = { whatsapp: "WhatsApp", voice: "Phone (assistant)", front_desk: "Front desk", kiosk: "Kiosk", tablet: "Tablet", dashboard: "Dashboard" };
+  const CAT = (c) => c ? c[0].toUpperCase() + c.slice(1) : "Other";
+  function drawReports(R, err) {
+    const K = R && R.kpis;
+    const tile = (label, value, sub) => `<div class="kpi"><span class="kpi-l">${label}</span><strong>${value}</strong>${sub ? `<span class="kpi-s">${sub}</span>` : ""}</div>`;
+    const S = data.summary && data.summary.settings || {};
+    $("main").innerHTML = `<div class="page-head"><h2>Reports</h2><p>How the clinic is doing. Only the admin can see this page.</p></div>
+      <div class="rp-filters" role="group" aria-label="Period">
+        ${[["month", "This month"], ["last", "Last month"], ["90", "Last 90 days"], ["year", "This financial year"], ["custom", "Pick dates"]].map(([k, l]) =>
+          `<button class="chipb" aria-pressed="${rp.range === k}" data-rg="${k}">${l}</button>`).join("")}
+        ${rp.range === "custom" ? `<input type="date" id="rpFrom" value="${esc(rp.from)}" aria-label="From"><input type="date" id="rpTo" value="${esc(rp.to)}" aria-label="To">` : ""}
+        <label class="rp-test"><input type="checkbox" id="rpTest" ${rp.test ? "checked" : ""}> Include test patients</label></div>
+      ${err ? `<div class="empty">${esc(err)}</div>` : !R ? `<div class="empty">Loading…</div>` : `
+      <p class="sub" style="margin:0 0 12px">${esc(R.label)}</p>
+      <div class="kpis">${tile("Collected", inr(K.collected), `Billed ${inr(K.billed)}`)}${tile("Still due (all time)", inr(K.due_now))}
+        ${tile("Patients seen", K.patients_seen, `${K.visits} visits · ${K.new_patients} new`)}${tile("No-shows", K.no_shows, K.no_show_rate != null ? `${K.no_show_rate}% of bookings` : "")}
+        ${tile("Quotes accepted", `${K.quotes_accepted} of ${K.quotes_sent}`, K.quotes_sent ? `${Math.round(K.quotes_accepted / K.quotes_sent * 100)}% accepted` : "")}
+        ${tile("Packages sold", K.packages_sold, K.packages_sold ? inr(K.packages_value) : "")}${tile("Patient rating", K.rating != null ? `${K.rating} / 5` : "–", `${K.ratings} replies`)}</div>
+      <div class="rp-grid">
+        <div class="card"><h3>Treatment value by treatment</h3><p class="sub">Before GST, after discounts. Package sessions count at their package price.</p>${hbars(R.by_treatment, "name", "value", inr, (r) => `${r.sessions} sessions`)}</div>
+        <div class="card"><h3>By doctor</h3><p class="sub">Treatment value and visits.</p>${hbars(R.by_doctor, "name", "value", inr, (r) => `${r.visits} visits`)}</div>
+        <div class="card"><h3>Money collected, last 12 months</h3>${vbars(R.by_month)}</div>
+        <div class="card"><h3>How payments came in</h3>${hbars(R.by_method, "method", "amount", inr)}</div>
+        <div class="card"><h3>Where bookings came from</h3>${hbars(R.by_source.map((x) => ({ ...x, name: SRC[x.source] || x.source })), "name", "bookings", (v) => `${v} booking${v === 1 ? "" : "s"}`)}</div>
+        <div class="card"><h3>Busiest times</h3><p class="sub">Check-ins by day and hour.</p>${heat(R.busy)}</div>
+      </div>
+      <h3 class="subhead" style="margin-top:26px">Doctor payouts for this period</h3>
+      <p class="sub" style="margin:-4px 0 10px">A share of the treatment value each doctor did. Set the percentages per doctor; leave at 0% if doctors are on a salary.</p>
+      <div class="cards">${R.payouts.map((d) => `<div class="card"><div class="top"><strong>${esc(d.name)}</strong><span class="when"><button class="btn quiet small" data-pay="${esc(d.doctor_id)}">Set percentages</button></span></div>
+        ${d.lines.length ? `<table class="mini"><thead><tr><th>Type</th><th>Value</th><th>Share</th><th>Payout</th></tr></thead><tbody>${d.lines.map((l) =>
+          `<tr><td>${esc(CAT(l.category))}</td><td>${inr(l.value)}</td><td>${Number(l.pct)}%</td><td>${inr(l.amount)}</td></tr>`).join("")}</tbody></table>
+          <p style="margin:10px 0 0;font-weight:700">Total payout ${inr(d.total)}</p>` : `<p class="sub">No treatments in this period.</p>`}</div>`).join("")}</div>
+      ${R.low_stock.length ? `<p class="sub" style="margin-top:16px">Low on stock: ${R.low_stock.map((i) => `${esc(i.name)} (${qn(i.qty)} ${esc(i.unit)})`).join(", ")}. See the Stock tab.</p>` : ""}`}
+      <h3 class="subhead" style="margin-top:26px">Daily summary on WhatsApp</h3>
+      <div class="card"><p style="margin:0 0 10px">Every evening, a short WhatsApp message with patients seen, money collected and due, no-shows, quotes accepted and anything that needs attention.
+        It goes to admins with a phone number${(data.summary && data.summary.admins.length) ? ` (${data.summary.admins.map((a) => esc(a.name)).join(", ")})` : ""} and any extra numbers below.</p>
+        <div class="trgrid" style="grid-template-columns:auto 140px 1fr;align-items:end">
+          <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="smOn" ${S.enabled !== false ? "checked" : ""} style="width:20px;height:20px"> Send it</label>
+          <label>Time<input type="time" id="smTime" value="${esc(S.time || "20:30")}"></label>
+          <label>Extra numbers (comma separated)<input type="text" id="smPh" value="${esc((S.extra_phones || []).join(", "))}" placeholder="+919812345678"></label></div>
+        <button class="btn" id="smSave" style="margin-top:10px">Save</button></div>`;
+    document.querySelectorAll("[data-rg]").forEach((b) => b.onclick = () => { rp.range = b.dataset.rg; if (rp.range === "custom") { rp.from = rp.from || isoD(new Date(Date.now() - 29 * 864e5)); rp.to = rp.to || isoD(new Date()); } drawReports(null); loadReports(); });
+    if ($("rpFrom")) { $("rpFrom").onchange = () => { rp.from = $("rpFrom").value; loadReports(); }; $("rpTo").onchange = () => { rp.to = $("rpTo").value; loadReports(); }; }
+    $("rpTest").onchange = () => { rp.test = $("rpTest").checked; loadReports(); };
+    // hover / focus tooltip for every mark
+    const tip = $("rpTip") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "rpTip", className: "rp-tip", hidden: true }));
+    document.querySelectorAll("#main [data-tip]").forEach((el) => {
+      const show = () => { tip.textContent = el.dataset.tip; tip.hidden = false; const b = el.getBoundingClientRect();
+        tip.style.left = Math.min(window.innerWidth - tip.offsetWidth - 8, Math.max(8, b.left + b.width / 2 - tip.offsetWidth / 2)) + "px"; tip.style.top = (b.top - tip.offsetHeight - 8 + window.scrollY) + "px"; };
+      el.onmouseenter = show; el.onfocus = show; el.onmouseleave = el.onblur = () => tip.hidden = true; });
+    document.querySelectorAll("[data-pay]").forEach((b) => b.onclick = () => { const d = R.payouts.find((x) => x.doctor_id === b.dataset.pay), st = d.settings || {};
+      openSheet(`<h3>Payout percentages: ${esc(d.name)}</h3><p>The share of treatment value (before GST, after discounts) paid to the doctor. Leave a type empty to use the usual share.</p>
+        <label>Usual share (%)<input type="number" id="pyDef" min="0" max="100" step="0.5" value="${esc(st.default_pct ?? 0)}"></label>
+        <div class="two">${R.categories.map((c) => `<label>${esc(CAT(c))} (%)<input type="number" min="0" max="100" step="0.5" data-pc="${esc(c)}" value="${esc((st.by_category || {})[c] ?? "")}" placeholder="Usual"></label>`).join("")}</div>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`,
+        async () => { const by = {}; document.querySelectorAll("[data-pc]").forEach((i) => { if (i.value !== "") by[i.dataset.pc] = Number(i.value); });
+          const g = $("fGo"); g.disabled = true;
+          try { await api("desk_payout_settings", { doctor_id: d.doctor_id, payout: { default_pct: Number($("pyDef").value || 0), by_category: by } }); closeSheet(); toast("Percentages saved."); loadReports(); }
+          catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); g.disabled = false; } }); });
+    $("smSave").onclick = async () => { const b = $("smSave"); b.disabled = true;
+      try { data.summary = await api("desk_owner_summary_settings", { settings: { enabled: $("smOn").checked, time: $("smTime").value,
+          extra_phones: $("smPh").value.split(",").map((x) => x.trim().replace(/\s/g, "")).filter(Boolean) } }); toast("Daily summary settings saved."); }
+      catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); } b.disabled = false; };
+  }
+
+  // ---------- Treatments (admin): course reminders, aftercare, review link ----------
+  const AFS = { none: ["No aftercare", ""], draft: ["Draft, not sent", "warn"], approved: ["Approved, sent to patients", "good"] };
+  function drawTreatments() {
+    const T = data.trAdmin.treatments;
+    $("main").innerHTML = `<div class="page-head"><h2>Treatments</h2><p>When patients get a "time for your next session" reminder, the aftercare advice they get on WhatsApp after a visit, and the procedure checklist doctors follow.
+        Aftercare is only sent once a doctor has checked it and you mark it approved.</p></div>
+      <div class="card" style="margin-bottom:18px"><h3 style="margin:0 0 6px">Google review link</h3>
+        <p style="margin:0 0 10px;color:var(--muted)">Patients who tap "Very happy" after a visit are sent this link. In Google Business Profile, choose "Ask for reviews" and copy the link.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><input type="url" id="trUrl" class="field" style="flex:1;min-width:240px" placeholder="https://g.page/r/…/review" value="${esc(data.trAdmin.review_url || "")}">
+          <button class="btn" id="trUrlSave">Save link</button></div></div>
+      <div class="cards">${T.map((t) => { const st = AFS[t.aftercare_status] || AFS.none;
+        return `<div class="card trcard" data-sv="${esc(t.service_id)}"><div class="top"><strong>${esc(t.name)}</strong><span class="tag ${st[1]}">${esc(st[0])}</span>
+            ${t.updated_by ? `<span class="when">Last changed by ${esc(t.updated_by)}, ${esc(t.updated_at)}</span>` : ""}</div>
+          <div class="trgrid"><label>Sessions in a course<input type="number" min="0" max="50" data-f="course_sessions" value="${esc(t.course_sessions ?? "")}" placeholder="—"></label>
+            <label>Days between sessions<input type="number" min="1" max="730" data-f="session_interval_days" value="${esc(t.session_interval_days ?? "")}" placeholder="No reminders"></label>
+            <p class="sub" style="margin:0;align-self:center">${t.session_interval_days ? (t.course_sessions ? `Reminds patients until they've had ${t.course_sessions} sessions.` : "Repeat treatment: reminds every time it's due.") : "No reminders for this treatment."}</p></div>
+          <label class="trlabel">Aftercare advice sent on WhatsApp<textarea data-f="aftercare" maxlength="1500" rows="4" placeholder="Leave empty for no aftercare message">${esc(t.aftercare || "")}</textarea></label>
+          <label class="trlabel">Procedure checklist the doctor completes in the doctor app
+            <span class="trhint">One step per line. Start with * if the step must be done before the doctor can mark it complete. End with : for something to write in, such as "Product and batch no.:".</span>
+            <textarea data-f="procedure_checklist" maxlength="4000" rows="9" placeholder="* Consent form signed&#10;* Product and batch no.:&#10;Post-treatment advice given">${esc(t.procedure_checklist || "")}</textarea></label>
+          <div class="acts"><button class="btn quiet" data-trsave>Save</button>
+            ${t.aftercare && t.aftercare_status !== "approved" ? `<button class="btn" data-trapprove>Approve aftercare</button>` : ""}
+            ${t.aftercare_status === "approved" ? `<button class="linkbtn" data-trdraft>Stop sending (back to draft)</button>` : ""}</div></div>`; }).join("")}</div>`;
+    const save = async (b, extra, msg) => { const c = b.closest(".trcard"), args = { service_id: c.dataset.sv, ...extra };
+      b.disabled = true;
+      try { data.trAdmin = await api("desk_treatments_admin", args); toast(msg); drawTreatments(); }
+      catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); b.disabled = false; } };
+    const fields = (c) => ({ course_sessions: c.querySelector('[data-f="course_sessions"]').value, session_interval_days: c.querySelector('[data-f="session_interval_days"]').value,
+      aftercare: c.querySelector('[data-f="aftercare"]').value, procedure_checklist: c.querySelector('[data-f="procedure_checklist"]').value });
+    document.querySelectorAll("[data-trsave]").forEach((b) => b.onclick = () => save(b, fields(b.closest(".trcard")), "Saved."));
+    document.querySelectorAll("[data-trapprove]").forEach((b) => b.onclick = () => { const c = b.closest(".trcard");
+      openSheet(`<h3>Approve this aftercare?</h3><p>From now on, patients who have ${esc(c.querySelector("strong").textContent)} are offered this advice on WhatsApp after their visit. Make sure a doctor has checked the wording.</p>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Approve</button></div>`,
+        async () => { closeSheet(); await save(b, { ...fields(c), aftercare_status: "approved" }, "Aftercare approved."); }); });
+    document.querySelectorAll("[data-trdraft]").forEach((b) => b.onclick = () => save(b, { aftercare_status: "draft" }, "Aftercare won't be sent until it's approved again."));
+    $("trUrlSave").onclick = async () => { const b = $("trUrlSave"); b.disabled = true;
+      try { const r = await api("desk_review_link_set", { url: $("trUrl").value }); data.trAdmin.review_url = r.url; toast(r.url ? "Review link saved." : "Review link removed."); }
+      catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); } b.disabled = false; };
+  }
+
+  // ---------- patient list download (admin only; every download is logged) ----------
+  const pl = { mode: "all", from: "", to: "", test: true };
+  const plArgs = () => ({ include_test: pl.test, ...(pl.mode === "range" ? { from: pl.from, to: pl.to } : {}) });
+  async function plPreview() {
+    const box = $("plCount"); if (!box) return;
+    if (pl.mode === "range" && pl.from && pl.to && pl.from > pl.to) { box.textContent = "The start date is after the end date."; $("plGo").disabled = true; return; }
+    box.textContent = "Counting…";
+    try { const r = await api("desk_patient_export", { ...plArgs(), preview: true });
+      if (!$("plCount")) return;
+      $("plCount").textContent = r.count === 0 ? "No patients match. Change the dates." : `${r.count} patient${r.count === 1 ? "" : "s"} will be in the file.`;
+      $("plGo").disabled = r.count === 0;
+      $("plLog").innerHTML = r.recent.length ? `<table><thead><tr><th>When</th><th>Who</th><th>Patients</th><th>Which</th></tr></thead><tbody>${r.recent.map((x) =>
+        `<tr><td>${esc(x.when)}</td><td>${esc(x.who)}</td><td>${esc(x.patients)}</td><td>${esc(x.range || "")}</td></tr>`).join("")}</tbody></table>`
+        : `<p style="color:var(--muted)">Nobody has downloaded the list yet.</p>`;
+    } catch (e) { if ($("plCount") && !["locked", "device"].includes(e.message)) $("plCount").textContent = e.message; }
+  }
+  function drawPatientList() {
+    $("main").innerHTML = `<div class="page-head"><h2>Patient list</h2>
+        <p>Download your patients as an Excel file: contact details, visits, amounts billed and due, and what each patient agreed to.
+        Medical notes, prescriptions, health answers and photos are never included.</p></div>
+      <div class="card plcard" style="max-width:640px">
+        <fieldset style="border:0;padding:0;margin:0 0 12px"><legend style="font-weight:700;margin-bottom:8px">Which patients</legend>
+          <label style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><input type="radio" name="plMode" value="all" ${pl.mode === "all" ? "checked" : ""}> Everyone</label>
+          <label style="display:flex;gap:10px;align-items:center"><input type="radio" name="plMode" value="range" ${pl.mode === "range" ? "checked" : ""}> Patients seen between two dates</label>
+          <div class="two" id="plDates" style="margin-top:10px" ${pl.mode === "range" ? "" : "hidden"}>
+            <label>From<input type="date" id="plFrom" value="${esc(pl.from)}"></label><label>To<input type="date" id="plTo" value="${esc(pl.to)}"></label></div>
+        </fieldset>
+        <label style="display:flex;gap:10px;align-items:center;margin-bottom:14px"><input type="checkbox" id="plTest" ${pl.test ? "checked" : ""}> Include test patients</label>
+        <p id="plCount" style="font-weight:600;margin:0 0 12px">Counting…</p>
+        <button class="btn" id="plGo" disabled>Download Excel file</button>
+        <p style="color:var(--muted);font-size:14px;margin:12px 0 0">The file has patients' personal details. Keep it on clinic computers, don't forward it,
+          and delete it when you're done. Each download is recorded with your name.</p>
+      </div>
+      <h3 style="margin:24px 0 8px">Recent downloads</h3><div id="plLog"></div>`;
+    document.querySelectorAll("[name=plMode]").forEach((r) => r.onchange = () => { pl.mode = r.value; $("plDates").hidden = pl.mode !== "range"; plPreview(); });
+    $("plFrom").onchange = () => { pl.from = $("plFrom").value; plPreview(); };
+    $("plTo").onchange = () => { pl.to = $("plTo").value; plPreview(); };
+    $("plTest").onchange = () => { pl.test = $("plTest").checked; plPreview(); };
+    $("plGo").onclick = async () => {
+      if (pl.mode === "range" && !pl.from && !pl.to) return toast("Pick at least one date, or choose Everyone.");
+      const b = $("plGo"); b.disabled = true; b.textContent = "Preparing…";
+      try {
+        const r = await api("desk_patient_export", plArgs());
+        const bin = atob(r.data), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+        const a = document.createElement("a"); a.href = url; a.download = r.file; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        toast(`Downloaded ${r.count} patient${r.count === 1 ? "" : "s"}.`);
+      } catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); }
+      if ($("plGo")) { $("plGo").disabled = false; $("plGo").textContent = "Download Excel file"; plPreview(); }
+    };
+    plPreview();
+  }
+
+  // ---------- sheets ----------
+  function openSheet(html, onGo) {
+    $("sheetBox").innerHTML = html; $("sheet").hidden = false;
+    $("sheetBox").querySelectorAll("[data-close]").forEach((b) => b.onclick = closeSheet);
+    if ($("fGo")) $("fGo").onclick = onGo;
+    const f = $("sheetBox").querySelector("input:not([type=checkbox]), textarea"); if (f) f.focus();
+  }
+  function closeSheet() { $("sheet").hidden = true; $("sheetBox").innerHTML = ""; }
+  function showErr(m) { if ($("fErr")) { $("fErr").textContent = m; $("fErr").hidden = false; } }
+  async function submit(action, args, msg) {
+    const go = $("fGo"); if (go) go.disabled = true;
+    try { const r = await api(action, args); closeSheet(); toast(typeof msg === "function" ? msg(r) : msg); await refresh(true);
+      if (tab === "doctors") { data.doctors = await api("desk_doctors"); drawDoctors(); }
+      if (tab === "staff") { data.staff = await api("desk_staff_admin"); drawStaff(); }
+      if (tab === "packages") { data.packages = await api("desk_packages"); drawPackages(); }
+      if (tab === "waitlist") { data.waitlist = await api("desk_waitlist"); drawWaitlist(); }
+      if (tab === "stock") { data.stock = await api("desk_stock"); drawStock(); }
+      if (tab === "quotes" && !qEdit) { data.quotes = await api("desk_quotes"); drawQuotes(); } }
+    catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); if (go) go.disabled = false; }
+  }
+  $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) closeSheet(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("sheet").hidden) closeSheet(); });
+
+  // ---------- start ----------
+  if (!KEY) showLock("device");
+  else if (SESSION) api("desk_today").then(() => unlock()).catch((e) => { if (!["locked", "device"].includes(e.message)) showLock(); });
+  else showLock();
+})();
+</script>
+</body>
+</html>

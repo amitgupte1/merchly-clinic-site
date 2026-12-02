@@ -1,0 +1,5 @@
+# Publishing is on request only: Netlify skips any push whose latest commit message
+# doesn't contain [publish]. (Exit 0 = skip the build, exit 1 = go ahead.)
+[build]
+  publish = "."
+  ignore = "git log -1 --pretty=%B | grep -qF '[publish]' && exit 1 || exit 0"

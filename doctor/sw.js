@@ -1,5 +1,5 @@
 // Keeps the app shell available so it opens instantly and installs on Android. The queue itself is always live.
-const SHELL = "clinic-queue-v14";
+const SHELL = "clinic-queue-v15";
 const FILES = ["/doctor/", "/doctor/index.html", "/doctor/manifest.webmanifest", "/doctor/icon-192.png", "/doctor/icon-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => {

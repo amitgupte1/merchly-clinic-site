@@ -703,7 +703,9 @@
     $("main").innerHTML = `<div class="page-head"><h2>Doctors</h2><p>Working hours decide which times patients are offered. Days away move existing bookings to another day with the same doctor.</p></div>
       <div class="cards">${D.doctors.map((d) => `<div class="card">
         <div class="top"><strong>${esc(d.name)}</strong>${d.room ? `<span class="room">${esc(d.room)}</span>` : ""}
-          <span class="when">${D.can_edit_hours ? `<button class="btn quiet small" data-hours="${esc(d.doctor_id)}">Change hours</button>` : "Only the admin can change hours"}</span></div>
+          <span class="when">${D.can_edit_hours ? `<button class="btn quiet small" data-hours="${esc(d.doctor_id)}">Change hours</button>
+            <button class="btn quiet small" data-dpin="${esc(d.doctor_id)}" data-name="${esc(d.name)}">${d.has_pin ? "Reset app PIN" : "Set app PIN"}</button>` : "Only the admin can change hours"}</span></div>
+        <div class="sub" style="margin:-4px 0 10px">Doctor app: ${d.pin_locked ? `<span class="tag warn">Locked after wrong PINs</span> Resetting the PIN unlocks it.` : d.has_pin ? `<span class="tag good">PIN set</span>` : `<span class="tag warn">No PIN yet</span> They can choose one on their own tablet, or you can set it here.`}</div>
         <div class="week">${DAYS.map(([k, l]) => { const s = d.working_hours[k] || []; return `<div class="${s.length ? "" : "off"}"><b>${l}</b>${s.length ? s.map((x) => `${fmt12(x[0])}–${fmt12(x[1])}`).join("<br>") : "Off"}</div>`; }).join("")}</div>
         <h3 style="font-size:15px;color:var(--muted);margin:0 0 6px">Days away</h3>
         ${d.away.length ? `<div class="awaylist">${d.away.map((a) => `<div><span>${esc(a.single_day ? a.from : `${a.from} to ${a.to}`)}${a.reason ? ` · ${esc(a.reason)}` : ""}</span>
@@ -723,6 +725,12 @@
       <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Remove</button></div>`,
       () => submit("desk_away_remove", { doctor_id: b.dataset.doc, id: b.dataset.unaway }, "Removed.")));
     document.querySelectorAll("[data-hours]").forEach((b) => b.onclick = () => editHours(D.doctors.find((d) => d.doctor_id === b.dataset.hours)));
+    document.querySelectorAll("[data-dpin]").forEach((b) => b.onclick = () => openSheet(`<h3>Doctor app PIN for ${esc(b.dataset.name)}</h3>
+      <p>4 to 6 digits. Tell them in person. They'll be signed out of the doctor app everywhere and sign in again with this PIN.</p>
+      <div class="two"><label>New PIN<input type="password" inputmode="numeric" autocomplete="new-password" id="fPin" maxlength="6"></label>
+        <label>Again<input type="password" inputmode="numeric" autocomplete="new-password" id="fPin2" maxlength="6"></label></div>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save PIN</button></div>`,
+      () => $("fPin").value !== $("fPin2").value ? showErr("The two PINs don't match.") : submit("desk_set_pin", { staff_id: b.dataset.dpin, pin: $("fPin").value }, "PIN saved. Tell them in person.")));
   }
   function editHours(d) {
     openSheet(`<h3>${esc(d.name)}: working hours</h3><p>New bookings are only offered inside these hours. Existing bookings don't move.</p>

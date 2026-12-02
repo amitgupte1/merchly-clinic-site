@@ -235,6 +235,7 @@
     <div class="meta"><span class="clock" id="date"></span><span id="clock"></span><span class="me" id="me"></span><button class="lockbtn" id="lockBtn">Lock</button></div></div>
   <nav role="tablist">
     <button class="tab" role="tab" data-tab="today" aria-selected="true">Today</button>
+    <button class="tab" role="tab" data-tab="appts">Appointments</button>
     <button class="tab" role="tab" data-tab="alerts">Alerts <span class="count" id="cAlerts" hidden></span></button>
     <button class="tab" role="tab" data-tab="billing">Billing <span class="count" id="cBill" hidden></span></button>
     <button class="tab" role="tab" data-tab="quotes">Quotes <span class="count" id="cQuote" hidden></span></button>
@@ -398,6 +399,7 @@
       if (tab === "packages" && !quiet) { data.packages = await api("desk_packages"); drawPackages(); }
       if (tab === "waitlist" && !quiet) { data.waitlist = await api("desk_waitlist"); drawWaitlist(); }
       if (tab === "calls") { data.calls = await api("desk_call_list", { show: callsShow }); drawCalls(); }
+      if (tab === "appts") { data.appts = await api("desk_appointments", { day: apptDay }); drawAppts(); }
       if (tab === "stock" && !quiet) { data.stock = await api("desk_stock"); drawStock(); }
       if (tab === "reports" && !quiet) await loadReports();
       if (tab === "treatments" && !quiet) { data.trAdmin = await api("desk_treatments_admin"); drawTreatments(); }
@@ -1055,6 +1057,56 @@
   }
 
 
+  // ---------- Appointments (any day, by doctor) ----------
+  let apptDay = "";
+  const A_STATUS = { tentative: ["Not confirmed yet", "warn"], confirmed: ["Confirmed", "good"], checked_in: ["Checked in", "good"],
+    in_consultation: ["With the doctor", "good"], completed: ["Done", ""], cancelled: ["Cancelled", ""], no_show: ["Didn't come", "bad"] };
+  const A_ARRIVAL = { on_the_way: "On the way", running_late: "Running late", not_coming: "Says they can't come" };
+  const aSource = (x) => x.source === "voice" ? (x.by_assistant ? "Booked by Sneha on a call" : "Booked on a call")
+    : x.source === "whatsapp" ? "Booked on WhatsApp" : x.source === "kiosk" ? "Booked at the kiosk"
+    : x.source === "tablet" ? "Booked by the doctor" : `Booked by the front desk${x.booked_by ? ` (${x.booked_by})` : ""}`;
+  const isoAdd = (d, n) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+  async function loadAppts(day) { apptDay = day; data.appts = await api("desk_appointments", { day }); drawAppts(); }
+  function drawAppts() {
+    const A = data.appts, day = A.day, total = A.doctors.reduce((n, d) => n + d.items.filter((x) => x.status !== "cancelled").length, 0);
+    const row = (x) => { const st = A_STATUS[x.status] || [x.status, ""];
+      return `<tr${x.status === "cancelled" ? ' style="opacity:.55"' : ""}>
+        <td style="white-space:nowrap"><strong>${esc(x.time)}</strong><div class="sub">to ${esc(x.ends)}</div></td>
+        <td><strong>${esc(x.patient)}</strong>${x.is_test ? ` <span class="tag">Test</span>` : ""}<div class="sub">${esc(x.phone || "")}${x.code ? ` · ${esc(x.code)}` : ""}</div></td>
+        <td>${esc(x.service || "")}${x.note ? `<div class="sub">${esc(x.note)}</div>` : ""}</td>
+        <td><span class="tag ${st[1]}">${esc(st[0])}</span>${x.arrival && A_ARRIVAL[x.arrival] ? ` <span class="tag warn">${esc(A_ARRIVAL[x.arrival])}</span>` : ""}${x.to_move ? ` <span class="tag warn">Needs a new time</span>` : ""}
+          <div class="sub">${esc(aSource(x))} · ${esc(x.booked_on)}</div>${x.status === "cancelled" && x.cancel_reason ? `<div class="sub">${esc(x.cancel_reason)}</div>` : ""}</td>
+        <td style="white-space:nowrap">${x.future && ["tentative", "confirmed"].includes(x.status) ? `<button class="btn quiet small" data-acancel="${esc(x.id)}">Cancel</button>` : ""}</td></tr>`; };
+    $("main").innerHTML = `<div class="page-head"><h2>Appointments</h2><p>Every booking for the day, by doctor, including ones Sneha made on calls and ones made on WhatsApp.</p></div>
+      <div class="seg" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px">
+        <button class="btn quiet small" data-aday="${isoAdd(day, -1)}" aria-label="Previous day">&lsaquo; Previous</button>
+        <button class="btn ${day === A.today ? "" : "quiet"} small" data-aday="${A.today}">Today</button>
+        <button class="btn ${day === isoAdd(A.today, 1) ? "" : "quiet"} small" data-aday="${isoAdd(A.today, 1)}">Tomorrow</button>
+        <button class="btn quiet small" data-aday="${isoAdd(day, 1)}" aria-label="Next day">Next &rsaquo;</button>
+        <label style="display:flex;gap:6px;align-items:center;margin:0">Go to<input type="date" id="aDate" value="${esc(day)}" style="width:auto"></label></div>
+      <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:16px">${A.week.map((w) =>
+        `<button class="card" data-aday="${esc(w.day)}" style="padding:8px 6px;text-align:center;cursor:pointer;${w.day === day ? "outline:2px solid var(--malachite);" : ""}">
+          <div class="sub" style="margin:0">${esc(w.label)}</div><strong style="font-size:20px">${w.count}</strong></button>`).join("")}</div>
+      <h3 style="margin:0 0 10px">${esc(A.label)} <span class="sub" style="font-weight:400">· ${total} booking${total === 1 ? "" : "s"}</span></h3>
+      ${A.doctors.map((d) => `<div class="card" style="margin-bottom:14px">
+          <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:8px"><strong style="font-size:18px">${esc(d.doctor)}</strong>${d.room ? `<span class="sub">${esc(d.room)}</span>` : ""}${d.away ? ` <span class="tag warn">Away this day</span>` : ""}</div>
+          ${d.items.length ? `<table><thead><tr><th>Time</th><th>Patient</th><th>Treatment</th><th>Status</th><th></th></tr></thead><tbody>${d.items.map(row).join("")}</tbody></table>`
+            : `<p class="sub" style="margin:0">No bookings.</p>`}</div>`).join("")}`;
+    document.querySelectorAll("[data-aday]").forEach((b) => b.onclick = () => loadAppts(b.dataset.aday).catch((e) => toast(e.message)));
+    $("aDate").onchange = () => { if ($("aDate").value) loadAppts($("aDate").value).catch((e) => toast(e.message)); };
+    document.querySelectorAll("[data-acancel]").forEach((b) => b.onclick = () => {
+      const x = A.doctors.flatMap((d) => d.items).find((i) => i.id === b.dataset.acancel);
+      openSheet(`<h3>Cancel this booking?</h3>
+        <p><strong>${esc(x.patient)}</strong>, ${esc(x.service || "")}, ${esc(A.label)} at ${esc(x.time)}.</p>
+        <label>Why is it cancelled?<input id="acReason" maxlength="300" placeholder="e.g. Patient asked on the phone"></label>
+        <p class="sub">Reminders for this booking stop. The patient isn't messaged automatically, so let them know.</p>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Keep it</button><button class="btn" id="fGo">Cancel booking</button></div>`, () => {
+          if ($("acReason").value.trim().length < 3) return showErr("Write why it is cancelled.");
+          submit("desk_appointment_cancel", { id: x.id, reason: $("acReason").value }, "Booking cancelled. Remember to tell the patient.");
+        });
+    });
+  }
+
   // ---------- Stock ----------
   const KIND = { purchase: "Arrived", use: "Used", adjust: "Count corrected", expired: "Expired / thrown away", return: "Returned" };
   const qn = (n) => Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
@@ -1330,6 +1382,7 @@
       if (tab === "packages") { data.packages = await api("desk_packages"); drawPackages(); }
       if (tab === "waitlist") { data.waitlist = await api("desk_waitlist"); drawWaitlist(); }
       if (tab === "calls") { data.calls = await api("desk_call_list", { show: callsShow }); drawCalls(); }
+      if (tab === "appts") { data.appts = await api("desk_appointments", { day: apptDay }); drawAppts(); }
       if (tab === "stock") { data.stock = await api("desk_stock"); drawStock(); }
       if (tab === "quotes" && !qEdit) { data.quotes = await api("desk_quotes"); drawQuotes(); } }
     catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); if (go) go.disabled = false; }

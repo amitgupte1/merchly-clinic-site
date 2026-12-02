@@ -278,6 +278,27 @@
   .key.alt { font-size: 17px; background: transparent; }
   .lock .err { background: #FFE3DD; color: #8A2A1C; border-radius: 10px; padding: 8px 12px; margin: 0 auto 14px; max-width: 300px; font-size: 15px; }
   .lock .linkbtn { color: #CFE3DF; margin-top: 16px; background: none; border: 0; font: inherit; text-decoration: underline; cursor: pointer; }
+  /* handwritten notes and sketches */
+  .pad { position: fixed; inset: 0; z-index: 37; background: #EEF2F1; display: grid; grid-template-rows: auto auto 1fr auto; }
+  .pad .ptop { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--malachite); color: #fff; }
+  .pad .ptop h3 { margin: 0; font-size: 19px; flex: 1; }
+  .pad .ptools { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px; background: #fff; border-bottom: 1px solid var(--line); align-items: center; }
+  .pad .ptools .grp { display: flex; gap: 6px; align-items: center; padding-right: 10px; margin-right: 2px; border-right: 1px solid var(--line); }
+  .pad .ptools .grp:last-child { border-right: 0; }
+  .pad .tool { min-height: 44px; min-width: 44px; border: 2px solid var(--line); background: #fff; border-radius: 10px; padding: 4px 12px; font-size: 16px; color: var(--ink); display: inline-flex; align-items: center; gap: 6px; }
+  .pad .tool[aria-pressed="true"] { border-color: var(--malachite); background: #E3EFEC; }
+  .pad .tool .dot { width: 16px; height: 16px; border-radius: 50%; display: inline-block; }
+  .pad .tool:disabled { opacity: .4; }
+  .pad .board { position: relative; margin: 12px; background: #fff; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.08); overflow: hidden; touch-action: none; }
+  .pad .board canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  .pad .pbot { display: flex; gap: 10px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line); align-items: center; }
+  .pad .pbot input { flex: 1; font: inherit; font-size: 17px; border: 2px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 50px; min-width: 0; }
+  .pad .hint { font-size: 14px; color: var(--muted); }
+  .note .ink { display: block; margin: 6px 0 4px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: #fff; max-width: 100%; cursor: zoom-in; }
+  .note .ink img { display: block; max-width: 100%; max-height: 360px; border-radius: 10px; }
+  .inkview { position: fixed; inset: 0; z-index: 37; background: rgba(13,19,18,.92); display: grid; grid-template-rows: auto 1fr; }
+  .inkview .vtop { display: flex; padding: 10px 16px; }
+  .inkview img { max-width: calc(100% - 24px); max-height: calc(100% - 24px); margin: auto; background: #fff; border-radius: 10px; align-self: center; justify-self: center; }
 </style>
 </head>
 <body>
@@ -339,6 +360,39 @@
   <div class="err" id="photoErr" hidden style="margin-top:10px"></div>
   <div class="acts" style="margin-top:14px"><button class="btn quiet" id="photoCancel">Discard</button><button class="btn" id="photoSave">Save photo</button></div>
 </div></div>
+<div class="pad" id="pad" hidden role="dialog" aria-modal="true" aria-labelledby="padTitle">
+  <div class="ptop"><h3 id="padTitle">Write by hand</h3><button class="back" id="padClose">Cancel</button></div>
+  <div class="ptools">
+    <div class="grp" role="group" aria-label="Pen">
+      <button class="tool" data-ink="#1B2547" aria-pressed="true"><span class="dot" style="background:#1B2547"></span>Pen</button>
+      <button class="tool" data-ink="#C0392B" aria-pressed="false"><span class="dot" style="background:#C0392B"></span>Red</button>
+      <button class="tool" data-ink="#1F6FD1" aria-pressed="false"><span class="dot" style="background:#1F6FD1"></span>Blue</button>
+      <button class="tool" data-ink="erase" aria-pressed="false">Eraser</button>
+    </div>
+    <div class="grp" role="group" aria-label="Thickness">
+      <button class="tool" data-w="1.6" aria-pressed="false" aria-label="Fine">Fine</button>
+      <button class="tool" data-w="2.6" aria-pressed="true" aria-label="Medium">Medium</button>
+      <button class="tool" data-w="5" aria-pressed="false" aria-label="Thick">Thick</button>
+    </div>
+    <div class="grp" role="group" aria-label="Page">
+      <button class="tool" data-bg="blank" aria-pressed="true">Blank</button>
+      <button class="tool" data-bg="lines" aria-pressed="false">Lined</button>
+      <button class="tool" data-bg="face" aria-pressed="false">Face</button>
+      <button class="tool" data-bg="profile" aria-pressed="false">Side face</button>
+    </div>
+    <div class="grp">
+      <button class="tool" id="padUndo" disabled>Undo</button>
+      <button class="tool" id="padClear" disabled>Clear</button>
+    </div>
+    <span class="hint" id="padHint">Write with a stylus or your finger.</span>
+  </div>
+  <div class="board" id="padBoard"><canvas id="padBg" aria-hidden="true"></canvas><canvas id="padInk" aria-label="Writing area"></canvas></div>
+  <div class="pbot"><input type="text" id="padCaption" maxlength="300" placeholder="Title (optional), e.g. Filler points, 2 ml"><button class="btn" id="padSave" disabled>Save to notes</button></div>
+</div>
+<div class="inkview" id="inkview" hidden role="dialog" aria-modal="true" aria-label="Handwritten note">
+  <div class="vtop"><button class="back" id="inkviewClose">‹ Back</button></div>
+  <img id="inkviewImg" alt="Handwritten note">
+</div>
 <div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Photo">
   <div class="vtop"><button class="back" id="viewerClose">‹ Back</button><span class="spacer"></span><button class="linkbtn" id="viewerRemove">Remove photo</button></div>
   <div class="stage" id="stage"></div>
@@ -848,9 +902,10 @@
   function notesHtml() {
     return `<div class="card"><h3>Add a note${rec.today ? " for today's visit" : ""}</h3>
         <textarea id="noteNew" maxlength="4000" placeholder="Findings, treatment given, settings used, advice…"></textarea>
-        <div class="bar" style="margin:10px 0 0"><span class="spacer"></span><button class="btn" id="noteSave">Save note</button></div></div>
+        <div class="bar" style="margin:10px 0 0"><button class="btn quiet" id="noteDraw">Write by hand or sketch</button><span class="spacer"></span><button class="btn" id="noteSave">Save note</button></div></div>
       <div class="card"><h3>Notes</h3>${rec.notes.length ? rec.notes.map((n) => `<div class="note" data-note="${esc(n.note_id)}">
-          <div class="body">${esc(n.body)}</div>
+          ${n.drawing_url ? `<button class="ink" data-ink-url="${esc(n.drawing_url)}" aria-label="Open handwritten note"><img src="${esc(n.drawing_url)}" alt="Handwritten note" loading="lazy"></button>` : ""}
+          ${n.body ? `<div class="body">${esc(n.body)}</div>` : ""}
           <div class="by">${esc(n.author)} · ${esc(n.written)}${n.edited ? " · edited" : ""}${n.mine ? ` <button class="linkbtn" data-edit="${esc(n.note_id)}">Edit</button>` : ""}</div></div>`).join("")
         : `<span style="color:var(--muted)">No notes yet.</span>`}</div>`;
   }
@@ -1236,6 +1291,8 @@
       try { await api("doctor_note_save", { ...recRef, body }); toast("Note saved."); await reloadRecord(); }
       catch (e) { toast(e.message); $("noteSave").disabled = false; }
     };
+    if ($("noteDraw")) $("noteDraw").onclick = () => openPad();
+    document.querySelectorAll("[data-ink-url]").forEach((b) => b.onclick = () => { $("inkviewImg").src = b.dataset.inkUrl; $("inkview").hidden = false; });
     document.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => {
       const n = rec.notes.find((x) => x.note_id === b.dataset.edit), box = b.closest(".note");
       box.innerHTML = `<textarea maxlength="4000">${esc(n.body)}</textarea><div class="bar" style="margin:10px 0 0"><span class="spacer"></span>
@@ -1358,8 +1415,152 @@
     } catch (e) { $("photoErr").textContent = e.message === "auth" ? "This device isn't set up correctly." : e.message; $("photoErr").hidden = false; }
     finally { $("photoSave").disabled = false; $("photoSave").textContent = "Save photo"; }
   };
+
+  // ---- handwritten notes and sketches ----
+  // Strokes are kept as points (0-1 of the page) so the page can be resized and redrawn, and undone one stroke at a time.
+  // Once a stylus touches the page, fingers and palms are ignored, so the doctor can rest a hand on the screen.
+  const PAD = { strokes: [], cur: null, ink: "#1B2547", w: 2.6, bg: "blank", penSeen: false, busy: false };
+  const padBg = $("padBg"), padInk = $("padInk"), padBoard = $("padBoard");
+  function padSize() {
+    const r = padBoard.getBoundingClientRect(), dpr = Math.min(3, window.devicePixelRatio || 1);
+    for (const c of [padBg, padInk]) { c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); }
+    drawBackground(padBg.getContext("2d"), padBg.width, padBg.height, PAD.bg);
+    redrawInk(padInk.getContext("2d"), padInk.width, padInk.height);
+  }
+  function drawBackground(g, W, H, kind) {
+    g.clearRect(0, 0, W, H);
+    const u = Math.min(W, H) / 100;
+    g.lineCap = "round"; g.lineJoin = "round";
+    if (kind === "lines") {
+      g.strokeStyle = "#D8E2EE"; g.lineWidth = Math.max(1, u * 0.18);
+      for (let y = u * 9; y < H; y += u * 7) { g.beginPath(); g.moveTo(u * 3, y); g.lineTo(W - u * 3, y); g.stroke(); }
+      g.strokeStyle = "#F0C9C3"; g.beginPath(); g.moveTo(u * 9, 0); g.lineTo(u * 9, H); g.stroke();
+      return;
+    }
+    if (kind !== "face" && kind !== "profile") return;
+    // A light outline, centred, to mark treatment points on.
+    const S = Math.min(W, H) * 0.92, ox = (W - S) / 2, oy = (H - S) / 2, X = (x) => ox + x * S, Y = (y) => oy + y * S;
+    g.strokeStyle = "#B9C3C1"; g.lineWidth = Math.max(1.2, S * 0.0035);
+    const path = (pts, close) => { g.beginPath(); g.moveTo(X(pts[0][0]), Y(pts[0][1])); for (let i = 1; i < pts.length; i++) { const p = pts[i]; if (p.length === 4) g.quadraticCurveTo(X(p[0]), Y(p[1]), X(p[2]), Y(p[3])); else g.lineTo(X(p[0]), Y(p[1])); } if (close) g.closePath(); g.stroke(); };
+    if (kind === "face") {
+      g.beginPath(); g.ellipse(X(0.5), Y(0.47), S * 0.27, S * 0.37, 0, 0, Math.PI * 2); g.stroke();             // head
+      path([[0.30, 0.30], [0.36, 0.17, 0.5, 0.15], [0.64, 0.17, 0.70, 0.30]]);                                    // hairline
+      path([[0.33, 0.39], [0.38, 0.36, 0.45, 0.385]]); path([[0.55, 0.385], [0.62, 0.36, 0.67, 0.39]]);            // brows
+      for (const cx of [0.40, 0.60]) { g.beginPath(); g.ellipse(X(cx), Y(0.445), S * 0.045, S * 0.018, 0, 0, Math.PI * 2); g.stroke(); }
+      path([[0.5, 0.45], [0.49, 0.53], [0.465, 0.575], [0.5, 0.59, 0.535, 0.575]]);                               // nose
+      path([[0.42, 0.665], [0.46, 0.645, 0.5, 0.655], [0.54, 0.645, 0.58, 0.665], [0.5, 0.70, 0.42, 0.665]]);     // lips
+      path([[0.42, 0.665], [0.5, 0.675, 0.58, 0.665]]);
+      path([[0.235, 0.42], [0.20, 0.47, 0.24, 0.53]]); path([[0.765, 0.42], [0.80, 0.47, 0.76, 0.53]]);            // ears
+      path([[0.38, 0.81], [0.40, 0.93]]); path([[0.62, 0.81], [0.60, 0.93]]);                                       // neck
+    } else {
+      // facing left: forehead, nose, lips, chin, then under the chin to the neck
+      path([[0.47, 0.10], [0.36, 0.13, 0.345, 0.26], [0.34, 0.33, 0.35, 0.37], [0.355, 0.40, 0.34, 0.43], [0.30, 0.49, 0.295, 0.505],
+            [0.31, 0.525, 0.345, 0.53], [0.335, 0.555, 0.33, 0.57], [0.345, 0.585, 0.335, 0.60], [0.33, 0.62, 0.35, 0.635],
+            [0.33, 0.67, 0.36, 0.70], [0.40, 0.725, 0.47, 0.715], [0.49, 0.80, 0.50, 0.93]]);
+      path([[0.47, 0.10], [0.64, 0.06, 0.73, 0.22], [0.78, 0.36, 0.73, 0.52], [0.69, 0.62, 0.66, 0.70], [0.65, 0.82, 0.68, 0.93]]); // back of head and neck
+      path([[0.47, 0.715], [0.55, 0.66, 0.585, 0.56]]);                                                       // jaw
+      g.beginPath(); g.ellipse(X(0.605), Y(0.48), S * 0.032, S * 0.06, 0.12, 0, Math.PI * 2); g.stroke();     // ear
+      path([[0.36, 0.415], [0.385, 0.405, 0.405, 0.42]]);                                                     // eye
+      path([[0.35, 0.375], [0.38, 0.36, 0.42, 0.37]]);                                                        // brow
+      path([[0.345, 0.57], [0.37, 0.575]]);                                                                   // mouth
+    }
+  }
+  function strokeOn(g, W, H, st) {
+    const pts = st.pts; if (!pts.length) return;
+    const k = Math.min(W, H) / 400;
+    g.save();
+    g.globalCompositeOperation = st.ink === "erase" ? "destination-out" : "source-over";
+    g.strokeStyle = g.fillStyle = st.ink === "erase" ? "#000" : st.ink; g.lineCap = "round"; g.lineJoin = "round";
+    const width = (p) => (st.ink === "erase" ? 9 : st.w) * k * (st.pen ? 0.55 + p * 0.9 : 1);
+    if (pts.length === 1) { g.beginPath(); g.arc(pts[0][0] * W, pts[0][1] * H, width(pts[0][2]) / 2, 0, Math.PI * 2); g.fill(); g.restore(); return; }
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      g.lineWidth = width((a[2] + b[2]) / 2);
+      g.beginPath(); g.moveTo(a[0] * W, a[1] * H); g.lineTo(b[0] * W, b[1] * H); g.stroke();
+    }
+    g.restore();
+  }
+  function redrawInk(g, W, H) { g.clearRect(0, 0, W, H); for (const st of PAD.strokes) strokeOn(g, W, H, st); if (PAD.cur) strokeOn(g, W, H, PAD.cur); }
+  function padButtons() {
+    const any = PAD.strokes.some((st) => st.ink !== "erase");
+    $("padUndo").disabled = !PAD.strokes.length; $("padClear").disabled = !PAD.strokes.length; $("padSave").disabled = !any || PAD.busy;
+  }
+  function pressed(sel, attr, val) { document.querySelectorAll(sel).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset[attr] === String(val)))); }
+  function openPad() {
+    Object.assign(PAD, { strokes: [], cur: null, busy: false });
+    $("padCaption").value = ""; $("padHint").textContent = "Write with a stylus or your finger.";
+    $("pad").hidden = false; document.body.style.overflow = "hidden";
+    pressed("[data-ink]", "ink", PAD.ink); pressed("[data-w]", "w", PAD.w); pressed("[data-bg]", "bg", PAD.bg);
+    requestAnimationFrame(padSize); padButtons();
+  }
+  function closePad(force) {
+    if (!force && PAD.strokes.length && !confirmClose()) return;
+    $("pad").hidden = true; document.body.style.overflow = "";
+  }
+  let closeArmed = 0;
+  function confirmClose() {
+    // A second tap within 3 seconds discards; avoids losing a drawing by accident (no browser pop-ups).
+    if (Date.now() - closeArmed < 3000) return true;
+    closeArmed = Date.now(); toast("Tap Cancel again to discard this drawing."); return false;
+  }
+  const ptOf = (e) => { const r = padInk.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, e.pressure > 0 ? e.pressure : 0.5]; };
+  padInk.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "pen" && !PAD.penSeen) { PAD.penSeen = true; $("padHint").textContent = "Stylus found: your hand can rest on the screen."; }
+    if (PAD.penSeen && e.pointerType === "touch") return;
+    if (PAD.cur) return;
+    e.preventDefault(); padInk.setPointerCapture(e.pointerId);
+    PAD.cur = { id: e.pointerId, ink: PAD.ink, w: PAD.w, pen: e.pointerType === "pen", pts: [ptOf(e)] };
+    strokeOn(padInk.getContext("2d"), padInk.width, padInk.height, PAD.cur);
+  });
+  padInk.addEventListener("pointermove", (e) => {
+    if (!PAD.cur || e.pointerId !== PAD.cur.id) return;
+    e.preventDefault();
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    const g = padInk.getContext("2d");
+    for (const ev of (evs.length ? evs : [e])) {
+      const p = ptOf(ev), last = PAD.cur.pts[PAD.cur.pts.length - 1];
+      PAD.cur.pts.push(p);
+      strokeOn(g, padInk.width, padInk.height, { ...PAD.cur, pts: [last, p] });
+    }
+  });
+  const endStroke = (e) => {
+    if (!PAD.cur || e.pointerId !== PAD.cur.id) return;
+    PAD.strokes.push(PAD.cur); PAD.cur = null; padButtons();
+  };
+  padInk.addEventListener("pointerup", endStroke); padInk.addEventListener("pointercancel", endStroke);
+  padInk.addEventListener("touchstart", (e) => { if (e.touches.length < 2) e.preventDefault(); }, { passive: false });
+  window.addEventListener("resize", () => { if (!$("pad").hidden) padSize(); });
+  document.querySelectorAll("[data-ink]").forEach((b) => b.onclick = () => { PAD.ink = b.dataset.ink; pressed("[data-ink]", "ink", PAD.ink); });
+  document.querySelectorAll("[data-w]").forEach((b) => b.onclick = () => { PAD.w = Number(b.dataset.w); pressed("[data-w]", "w", PAD.w); if (PAD.ink === "erase") { PAD.ink = "#1B2547"; pressed("[data-ink]", "ink", PAD.ink); } });
+  document.querySelectorAll("[data-bg]").forEach((b) => b.onclick = () => { PAD.bg = b.dataset.bg; pressed("[data-bg]", "bg", PAD.bg); drawBackground(padBg.getContext("2d"), padBg.width, padBg.height, PAD.bg); });
+  $("padUndo").onclick = () => { PAD.strokes.pop(); redrawInk(padInk.getContext("2d"), padInk.width, padInk.height); padButtons(); };
+  $("padClear").onclick = () => { PAD.strokes = []; redrawInk(padInk.getContext("2d"), padInk.width, padInk.height); padButtons(); };
+  $("padClose").onclick = () => closePad(false);
+  $("inkviewClose").onclick = () => { $("inkview").hidden = true; $("inkviewImg").removeAttribute("src"); };
+  function padPng() {
+    // White page + outline + ink, at a fixed size so every saved note looks the same on any tablet.
+    const r = padBoard.getBoundingClientRect(), long = 1600, k = long / Math.max(r.width, r.height);
+    const W = Math.round(r.width * k), H = Math.round(r.height * k);
+    const out = document.createElement("canvas"); out.width = W; out.height = H;
+    const g = out.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+    drawBackground(g, W, H, PAD.bg);
+    const inkC = document.createElement("canvas"); inkC.width = W; inkC.height = H;
+    redrawInk(inkC.getContext("2d"), W, H); g.drawImage(inkC, 0, 0);
+    return out.toDataURL("image/png");
+  }
+  $("padSave").onclick = async () => {
+    if (PAD.busy) return;
+    PAD.busy = true; padButtons(); $("padSave").textContent = "Saving…";
+    try {
+      await api("doctor_drawing_add", { ...recRef, image: padPng(), body: $("padCaption").value.trim() });
+      closePad(true); toast("Handwritten note saved."); tab = "notes"; await reloadRecord();
+    } catch (e) { toast(e.message === "auth" ? "This device isn't set up correctly." : e.message); }
+    finally { PAD.busy = false; $("padSave").textContent = "Save to notes"; padButtons(); }
+  };
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
+    if (!$("inkview").hidden) { $("inkviewClose").click(); return; }
+    if (!$("pad").hidden) { closePad(false); return; }
     if (!$("removeSheet").hidden) $("removeSheet").hidden = true;
     else if (!$("photoSheet").hidden) { $("photoSheet").hidden = true; pending = null; }
     else if (!$("viewer").hidden) $("viewerClose").click();

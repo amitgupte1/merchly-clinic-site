@@ -1371,6 +1371,8 @@
   const isoD = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   function rpDates() {
     const t = new Date(); t.setHours(0, 0, 0, 0);
+    if (rp.range === "today") return [isoD(t), isoD(t)];
+    if (rp.range === "week") return [isoD(new Date(t.getTime() - ((t.getDay() + 6) % 7) * 864e5)), isoD(t)]; // week starts Monday
     if (rp.range === "month") return [isoD(new Date(t.getFullYear(), t.getMonth(), 1)), isoD(t)];
     if (rp.range === "last") return [isoD(new Date(t.getFullYear(), t.getMonth() - 1, 1)), isoD(new Date(t.getFullYear(), t.getMonth(), 0))];
     if (rp.range === "90") return [isoD(new Date(t.getTime() - 89 * 864e5)), isoD(t)];
@@ -1414,7 +1416,7 @@
     const S = data.summary && data.summary.settings || {};
     $("main").innerHTML = `<div class="page-head"><h2>Reports</h2><p>How the clinic is doing. Only the admin can see this page.</p></div>
       <div class="rp-filters" role="group" aria-label="Period">
-        ${[["month", "This month"], ["last", "Last month"], ["90", "Last 90 days"], ["year", "This financial year"], ["custom", "Pick dates"]].map(([k, l]) =>
+        ${[["today", "Today"], ["week", "This week"], ["month", "This month"], ["last", "Last month"], ["90", "Last 90 days"], ["year", "This financial year"], ["custom", "Pick dates"]].map(([k, l]) =>
           `<button class="chipb" aria-pressed="${rp.range === k}" data-rg="${k}">${l}</button>`).join("")}
         ${rp.range === "custom" ? `<input type="date" id="rpFrom" value="${esc(rp.from)}" aria-label="From"><input type="date" id="rpTo" value="${esc(rp.to)}" aria-label="To">` : ""}
         <label class="rp-test"><input type="checkbox" id="rpTest" ${rp.test ? "checked" : ""}> Include test patients</label></div>

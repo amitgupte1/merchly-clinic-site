@@ -286,6 +286,7 @@
     <button class="tab" role="tab" data-tab="quotes">Quotes <span class="count" id="cQuote" hidden></span></button>
     <button class="tab" role="tab" data-tab="packages">Packages</button>
     <button class="tab" role="tab" data-tab="calls">Calls to make <span class="count" id="cCalls" hidden></span></button>
+    <button class="tab" role="tab" data-tab="tasks">Follow-ups <span class="count" id="cTasks" hidden></span></button>
     <button class="tab" role="tab" data-tab="move">Bookings to move <span class="count" id="cMove" hidden></span></button>
     <button class="tab" role="tab" data-tab="waitlist">Waitlist</button>
     <button class="tab" role="tab" data-tab="stock">Stock</button>
@@ -421,7 +422,7 @@
 
   // ---------- tabs ----------
   // Sections on the top row; the pages of the chosen section on the row below (only when it has more than one).
-  const GROUPS = { today: ["today"], bookings: ["appts", "calls", "move", "waitlist"], alerts: ["alerts"],
+  const GROUPS = { today: ["today"], bookings: ["appts", "calls", "tasks", "move", "waitlist"], alerts: ["alerts"],
     money: ["billing", "bills", "dayend", "quotes", "packages", "petty"], clinic: ["doctors", "treatments", "stock", "pharmacy", "staff"], reports: ["reports", "patients"] };
   const lastInGroup = {};
   const groupOf = (t) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(t)) || "today";
@@ -469,6 +470,7 @@
       $("cAlerts").hidden = !t.alerts_open; $("cAlerts").textContent = t.alerts_open; $("cAlerts").classList.toggle("hot", t.alerts_emergency > 0);
       $("cMove").hidden = !t.to_move; $("cMove").textContent = t.to_move;
       $("cQuote").hidden = !t.quotes_accepted; $("cQuote").textContent = t.quotes_accepted; $("cQuote").classList.toggle("hot", t.quotes_accepted > 0);
+      $("cTasks").hidden = !t.tasks_due; $("cTasks").textContent = t.tasks_due || 0; $("cTasks").classList.toggle("hot", (t.tasks_due || 0) > 0);
       $("cBill").hidden = !t.to_bill; $("cBill").textContent = t.to_bill; $("cBill").classList.toggle("hot", t.to_bill > 0);
       if (t.alerts_emergency > lastEmergencies) chime();
       lastEmergencies = t.alerts_emergency;
@@ -491,6 +493,7 @@
       if (tab === "bills" && !quiet) await loadBills();
       if (tab === "dayend" && !quiet) await loadDayEnd();
       if (tab === "pharmacy" && !quiet) { data.ph = await api("desk_pharmacy"); drawPharmacy(); }
+      if (tab === "tasks") await loadTasks(quiet);
     } catch (e) { if (!["locked", "device"].includes(e.message) && !quiet) $("main").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
   }
   const tick = () => { const d = new Date(); $("clock").textContent = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
@@ -661,6 +664,14 @@
   function drawQuotes() {
     if (qEdit) return drawQuoteEditor();
     const Q = data.quotes;
+    const fromDoc = Q.recent.filter((q) => q.for_counsellor);
+    const toPrice = fromDoc.map((q) => `<div class="card"><div class="top"><strong>${esc(q.patient)}</strong><span class="tag ${q.priced_by ? "good" : "warn"}">${q.priced_by ? "Priced, ready to send" : "Needs pricing"}</span>
+        <span class="when">${esc(q.issue_date)}</span></div>
+      <div class="summary">${qItems(q)}${Number(q.total) ? ` · <strong>${rupees(q.total)}</strong>` : ""}</div>
+      <div class="facts"><span>${esc(q.phone || "")}</span>${q.by ? `<span>Recommended by ${esc(q.by)}</span>` : ""}${q.priced_by ? `<span>Priced by ${esc(q.priced_by)}</span>` : ""}</div>
+      ${q.notes ? `<div class="sub" style="margin-top:4px">${esc(q.notes)}</div>` : ""}
+      <div class="acts"><button class="btn${q.priced_by ? " quiet" : ""}" data-qedit="${esc(q.quotation_id)}">${q.priced_by ? "Change prices" : "Set prices"}</button>
+        ${q.priced_by ? `<button class="btn" data-qsend="${esc(q.quotation_id)}">Send on WhatsApp</button>` : ""}<button class="btn quiet" data-qpdf="${esc(q.quotation_id)}">View PDF</button></div></div>`).join("");
     const accepted = Q.accepted.map((q) => `<div class="card"><div class="top"><strong>${esc(q.patient)}</strong><span class="tag good">Accepted</span>
         <span class="when">${esc(q.accepted_at || "")}</span></div>
       <div class="summary">${qItems(q)} · <strong>${rupees(q.total)}</strong></div>
@@ -668,7 +679,7 @@
       <div class="acts"><button class="btn" data-qdone="${esc(q.quotation_id)}" data-name="${esc(q.patient)}">Booked or sorted</button>
         <button class="btn quiet" data-qpdf="${esc(q.quotation_id)}">View PDF</button>
         ${q.items.length === 1 && q.items[0].service_id && Number(q.items[0].quantity) >= 2 ? `<button class="btn quiet" data-qpkg="${esc(q.quotation_id)}">Sell as package</button>` : ""}</div></div>`).join("");
-    const rows = Q.recent.map((q) => { const st = QS[q.status] || [q.status, ""];
+    const rows = Q.recent.filter((q) => !q.for_counsellor).map((q) => { const st = QS[q.status] || [q.status, ""];
       return `<tr><td><strong>${esc(q.patient)}</strong><div class="sub">${esc(q.number)} · ${esc(q.issue_date)}${q.by ? " · " + esc(q.by) : ""}</div></td>
         <td>${qItems(q)}</td><td style="white-space:nowrap">${rupees(q.total)}</td>
         <td><span class="tag ${st[1]}">${esc(st[0])}</span>${q.status === "sent" ? `<div class="sub">until ${esc(q.valid_until)}</div>` : ""}</td>
@@ -677,7 +688,8 @@
           ${["draft", "sent"].includes(q.status) ? `<button class="linkbtn" data-qacc="${esc(q.quotation_id)}">Agreed in person</button><button class="linkbtn" style="color:var(--alert)" data-qcan="${esc(q.quotation_id)}">Cancel</button>` : ""}</td></tr>`; }).join("");
     $("main").innerHTML = `<div class="page-head"><h2>Quotes</h2><p>Price estimates sent to patients as a PDF on WhatsApp. When a patient taps Accept, the assistant offers to book; if they don't book, they show here to call.</p>
         <button class="btn" id="qNew" style="margin-left:auto">New quotation</button></div>
-      <h3 class="subhead">Accepted, call to book</h3>${accepted ? `<div class="cards">${accepted}</div>` : `<div class="empty">No accepted quotes waiting.</div>`}
+      ${toPrice ? `<h3 class="subhead">From doctors, for the counsellor</h3><p class="sub" style="margin:-4px 0 10px">The doctor recommended these. Set the price and discount, talk it through with the patient, then send.</p><div class="cards">${toPrice}</div>` : ""}
+      <h3 class="subhead"${toPrice ? ` style="margin-top:26px"` : ""}>Accepted, call to book</h3>${accepted ? `<div class="cards">${accepted}</div>` : `<div class="empty">No accepted quotes waiting.</div>`}
       <h3 class="subhead" style="margin-top:26px">Recent quotes</h3>${rows ? `<table><thead><tr><th>Patient</th><th>Treatments</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
         : `<div class="empty">No quotes in the last 60 days.</div>`}`;
     const all = [...Q.accepted, ...Q.recent], find = (id) => all.find((q) => q.quotation_id === id);
@@ -984,6 +996,75 @@
   // ---------- Waitlist ----------
   const WLS = { waiting: ["Waiting", ""], offered: ["Slot offered", "warn"], booked: ["Booked", "good"], cancelled: ["Removed", ""], expired: ["Expired", "bad"] };
   const TOD = { any: "Any time", morning: "Mornings", afternoon: "Afternoons", evening: "Evenings" };
+
+  // ---------- follow-ups (tasks) ----------
+  let taskShow = null;
+  const TASK_KIND = { enquiry: "Enquiry", follow_up: "Follow-up", pricing: "Pricing", other: "Other" };
+  async function loadTasks(quiet) {
+    if (!taskShow) taskShow = data.today && data.today.me && data.today.me.role === "admin" ? "open" : "mine";
+    data.tasks = await api("desk_tasks", { show: taskShow }); drawTasks();
+  }
+  function drawTasks() {
+    const T = data.tasks, list = T.tasks;
+    const rows = list.map((t) => `<div class="card"><div class="top"><strong>${esc(t.title)}</strong><span class="tag${t.kind === "pricing" ? " warn" : ""}">${esc(TASK_KIND[t.kind] || t.kind)}</span>
+        <span class="when">${t.status === "open" ? (t.overdue ? `<span style="color:var(--alert)">Overdue · ${esc(t.due)}</span>` : t.today ? "Due today" : "Due " + esc(t.due)) : esc((t.status === "done" ? "Done " : "Cancelled ") + (t.done || ""))}</span></div>
+      ${t.details ? `<div class="summary">${esc(t.details)}</div>` : ""}
+      <div class="facts">${t.patient ? `<span>${esc(t.patient)}${t.phone ? " · " + esc(t.phone) : ""}</span>` : ""}<span>For ${esc(t.assignee)}</span>${t.by ? `<span>Added by ${esc(t.by)}</span>` : ""}
+        ${t.outcome ? `<span>${esc(t.outcome)}${t.done_by ? " (" + esc(t.done_by) + ")" : ""}</span>` : ""}</div>
+      <div class="acts">${t.status === "open" ? `${t.quotation_id ? `<button class="btn" data-tquote="${esc(t.quotation_id)}">Open the quote</button>` : `<button class="btn" data-tdone="${esc(t.task_id)}">Done</button>`}
+          <button class="btn quiet" data-tlater="${esc(t.task_id)}">Later</button>${t.kind !== "pricing" ? `<button class="btn quiet" data-tedit="${esc(t.task_id)}">Edit</button>` : ""}
+          <button class="linkbtn" style="color:var(--alert)" data-tcan="${esc(t.task_id)}">Cancel</button>`
+        : `<button class="btn quiet" data-treopen="${esc(t.task_id)}">Reopen</button>`}</div></div>`).join("");
+    const pill = (v, l) => `<button class="btn ${taskShow === v ? "" : "quiet"} small" data-tshow="${v}">${l}</button>`;
+    $("main").innerHTML = `<div class="page-head"><h2>Follow-ups</h2><p>Enquiries to call back and patients to follow up, each with a person and a date. Doctors' treatment recommendations come here for the counsellor too.</p>
+        <button class="btn" id="tNew" style="margin-left:auto">Add a follow-up</button></div>
+      <div class="bar" style="display:flex;gap:6px;margin-bottom:12px">${pill("mine", "Mine")}${pill("open", "Everyone's open")}${pill("done", "Done (30 days)")}</div>
+      ${rows ? `<div class="cards">${rows}</div>` : `<div class="empty">${taskShow === "mine" ? "Nothing for you right now." : taskShow === "open" ? "No open follow-ups." : "Nothing closed in the last 30 days."}</div>`}`;
+    const find = (id) => list.find((t) => t.task_id === id);
+    document.querySelectorAll("[data-tshow]").forEach((b) => b.onclick = () => { taskShow = b.dataset.tshow; loadTasks(); });
+    $("tNew").onclick = () => taskSheet(null);
+    document.querySelectorAll("[data-tedit]").forEach((b) => b.onclick = () => taskSheet(find(b.dataset.tedit)));
+    document.querySelectorAll("[data-tquote]").forEach((b) => b.onclick = () => { tab = "quotes"; setTab(); refresh(); });
+    document.querySelectorAll("[data-tdone]").forEach((b) => b.onclick = () => { const t = find(b.dataset.tdone);
+      openSheet(`<h3>Done: ${esc(t.title)}</h3><label>What happened (optional)<input id="tOut" maxlength="500" placeholder="e.g. Booked for Friday 4 PM, or Not interested"></label>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Back</button><button class="btn" id="fGo">Mark as done</button></div>`,
+        () => submit("desk_task_done", { task_id: t.task_id, status: "done", outcome: $("tOut").value }, "Marked as done.")); });
+    document.querySelectorAll("[data-tlater]").forEach((b) => b.onclick = () => { const t = find(b.dataset.tlater);
+      const d = new Date(Date.now() + 86400000 + 5.5 * 3600000).toISOString().slice(0, 10);
+      openSheet(`<h3>Move ${esc(t.title)} to a later day</h3><label>New date<input type="date" id="tDue" value="${d}" min="${todayIso()}"></label>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Back</button><button class="btn" id="fGo">Move</button></div>`,
+        () => submit("desk_task_done", { task_id: t.task_id, status: "open", due_on: $("tDue").value }, "Moved.")); });
+    document.querySelectorAll("[data-tcan]").forEach((b) => b.onclick = () => { const t = find(b.dataset.tcan);
+      openSheet(`<h3>Cancel this follow-up?</h3><p>${esc(t.title)}</p><div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Back</button><button class="btn" id="fGo">Cancel it</button></div>`,
+        () => submit("desk_task_done", { task_id: t.task_id, status: "cancelled" }, "Cancelled.")); });
+    document.querySelectorAll("[data-treopen]").forEach((b) => b.onclick = () => act(b, "desk_task_done", { task_id: b.dataset.treopen, status: "open" }, () => "Reopened."));
+  }
+  function taskSheet(t) {
+    const staff = data.tasks.staff, ROLE = { counsellor: "Counsellor", front_desk: "Front desk", admin: "Admin" };
+    const cur = t ? (t.assigned_to || "role:" + (t.assigned_role || "")) : "role:counsellor";
+    const st = { patient: t && t.patient_id ? { patient_id: t.patient_id, name: t.patient, phone: t.phone } : null };
+    openSheet(`<h3>${t ? "Edit follow-up" : "Add a follow-up"}</h3>
+      ${t ? "" : `<label>Type<select id="tKind"><option value="enquiry">Enquiry to call back</option><option value="follow_up" selected>Follow up a patient</option><option value="other">Other</option></select></label>`}
+      <label>What needs doing<input id="tTitle" maxlength="160" value="${esc(t ? t.title : "")}" placeholder="e.g. Call about the laser package price"></label>
+      <label>Patient (optional)<input id="tQ" placeholder="Name or phone" autocomplete="off"></label><div id="tWho"></div>
+      <label>Notes (optional)<textarea id="tDet" maxlength="1000">${esc(t && t.details || "")}</textarea></label>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><label style="flex:1;min-width:180px">For<select id="tTo">
+        <optgroup label="Anyone in a role">${["counsellor", "front_desk", "admin"].map((r) => `<option value="role:${r}" ${cur === "role:" + r ? "selected" : ""}>Any ${ROLE[r].toLowerCase()}</option>`).join("")}<option value="role:" ${cur === "role:" ? "selected" : ""}>Anyone</option></optgroup>
+        <optgroup label="A person">${staff.map((x) => `<option value="${esc(x.staff_id)}" ${cur === x.staff_id ? "selected" : ""}>${esc(x.name)} (${esc(ROLE[x.role] || x.role)})</option>`).join("")}</optgroup></select></label>
+      <label style="flex:1;min-width:150px">Due<input type="date" id="tDue" value="${esc(t ? t.due_on : todayIso())}"></label></div>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Back</button><button class="btn" id="fGo">${t ? "Save" : "Add"}</button></div>`,
+      () => { const to = $("tTo").value;
+        submit("desk_task_save", { task_id: t ? t.task_id : null, kind: $("tKind") ? $("tKind").value : null, title: $("tTitle").value, details: $("tDet").value,
+          patient_id: st.patient ? st.patient.patient_id : null, assigned_to: to.startsWith("role:") ? null : to, assigned_role: to.startsWith("role:") ? to.slice(5) || null : null, due_on: $("tDue").value },
+          t ? "Saved." : "Follow-up added."); });
+    const who = () => { if (st.patient) { $("tWho").innerHTML = `<div class="card" style="padding:8px 12px;display:flex;gap:10px;align-items:center"><span><strong>${esc(st.patient.name)}</strong> <span class="sub">${esc(st.patient.phone || "")}</span></span><span style="flex:1"></span><button type="button" class="btn quiet small" id="tChange">Remove</button></div>`;
+        $("tQ").parentElement.hidden = true; $("tChange").onclick = () => { st.patient = null; $("tQ").parentElement.hidden = false; $("tWho").innerHTML = ""; }; } };
+    who(); let tq = null;
+    $("tQ").oninput = () => { clearTimeout(tq); const q = $("tQ").value.trim(); if (q.length < 2) { $("tWho").innerHTML = ""; return; }
+      tq = setTimeout(async () => { const r = await api("desk_patient_find", { q }).catch(() => ({ patients: [] }));
+        $("tWho").innerHTML = r.patients.length ? `<div class="pick-list">${r.patients.map((x, i) => `<button type="button" data-tp="${i}"><strong>${esc(x.name)}</strong> <span class="sub">${esc(x.phone)}${x.is_test ? " · test" : ""}</span></button>`).join("")}</div>` : `<span class="sub">No patient found. You can write their number in the notes.</span>`;
+        $("tWho").querySelectorAll("[data-tp]").forEach((b) => b.onclick = () => { st.patient = r.patients[Number(b.dataset.tp)]; who(); }); }, 250); };
+  }
   function drawWaitlist() {
     const E = data.waitlist.entries, open = E.filter((w) => ["waiting", "offered"].includes(w.status)), past = E.filter((w) => !["waiting", "offered"].includes(w.status));
     const row = (w) => { const st = WLS[w.status] || [w.status, ""];
@@ -2224,6 +2305,7 @@
       if (tab === "petty") { data.petty = await api("desk_petty", { month: pettyMonth }); drawPetty(); }
       if (tab === "stock") { data.stock = await api("desk_stock"); drawStock(); }
       if (tab === "pharmacy") { data.ph = await api("desk_pharmacy"); drawPharmacy(); }
+      if (tab === "tasks") await loadTasks(true);
       if (tab === "quotes" && !qEdit) { data.quotes = await api("desk_quotes"); drawQuotes(); } }
     catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); if (go) go.disabled = false; }
   }

@@ -1219,29 +1219,32 @@
         </div>
         <dl class="kv totals"><dt>Before discount</dt><dd>${rupees(tot.gross)}</dd>${tot.disc ? `<dt>Discount</dt><dd>− ${rupees(tot.disc)}</dd>` : ""}<dt>GST</dt><dd>${rupees(tot.gst)}</dd><dt>Estimated total</dt><dd class="grand">${rupees(tot.total)}</dd></dl>
         <div class="bar" style="margin:12px 0 0"><button class="btn quiet" id="qCancelEdit">Back</button><span class="spacer"></span>
-          <button class="btn quiet" id="qSave">Save draft</button><button class="btn" id="qSaveSend">Save and send on WhatsApp</button></div></div>`;
+          <button class="btn quiet" id="qSave">Save draft</button><button class="btn quiet" id="qCoun">Send to counsellor</button><button class="btn" id="qSaveSend">Save and send on WhatsApp</button></div>
+        <p class="sub" style="margin:8px 0 0;color:var(--muted)">Send to counsellor: the counsellor sets the final price, talks it through with the patient and sends the quotation. Leave prices blank if you like.</p></div>`;
     }
-    const list = quotes.map((q) => `<div class="card qcard"><div class="qhead"><span><span class="qnum">${esc(q.number)}</span><span class="qstate ${esc(q.status)}">${esc(Q_LABEL[q.status] || q.status)}</span></span>
+    const list = quotes.map((q) => `<div class="card qcard"><div class="qhead"><span><span class="qnum">${esc(q.number)}</span><span class="qstate ${esc(q.status)}">${esc(q.for_counsellor ? "With counsellor" : Q_LABEL[q.status] || q.status)}</span></span>
         <span class="qtotal">${rupees(q.total)}</span></div>
       <div class="qitems">${q.items.map((it) => esc(it.description) + (Number(it.quantity) !== 1 ? ` × ${Number(it.quantity)}` : "")).join(", ")}<br>
         ${q.status === "draft" ? `Made ${esc(q.issue_date)}${q.by ? " by " + esc(q.by) : ""} · not sent yet` : q.status === "accepted" ? `Accepted ${esc(q.accepted_at || "")}` : `Sent ${esc(q.sent_at || q.issue_date)} · valid until ${esc(q.valid_until)}`}</div>
       <div class="bar"><button class="btn quiet" data-qpdf="${esc(q.quotation_id)}">View PDF</button>
-        ${q.status === "draft" ? `<button class="btn quiet" data-qedit="${esc(q.quotation_id)}">Edit</button><button class="btn" data-qsend="${esc(q.quotation_id)}">Send on WhatsApp</button>` : ""}
+        ${q.status === "draft" && !q.for_counsellor ? `<button class="btn quiet" data-qedit="${esc(q.quotation_id)}">Edit</button><button class="btn" data-qsend="${esc(q.quotation_id)}">Send on WhatsApp</button>` : ""}
         <span class="spacer"></span>${["draft", "sent"].includes(q.status) ? `<button class="linkbtn" data-qcancel="${esc(q.quotation_id)}">Cancel quotation</button>` : ""}</div></div>`).join("");
     return `<div class="bar"><span style="color:var(--muted)">Price estimates for this patient. They get the PDF on WhatsApp and can tap Accept.</span><span class="spacer"></span>
       <button class="btn" id="qNew">New quotation</button></div>${list || `<div class="card"><p style="margin:0;color:var(--muted)">No quotations for this patient yet.</p></div>`}`;
   }
   function readQuoteFields() { if ($("qDays")) qDraft.valid_days = $("qDays").value; if ($("qNotes")) qDraft.notes = $("qNotes").value; }
-  async function saveQuote(send) {
+  async function saveQuote(send, coun) {
     readQuoteFields();
-    const items = qDraft.items.filter((l) => l.service_id);
+    let items = qDraft.items.filter((l) => l.service_id);
     if (!items.length || items.length !== qDraft.items.length) return toast("Choose a treatment on every line, or remove the empty one.");
+    if (coun) items = items.map((l) => ({ ...l, unit_price: l.unit_price === "" ? 0 : l.unit_price }));
     if (items.some((l) => l.unit_price === "" || Number(l.unit_price) < 0)) return toast("Add a price on every line.");
     if (send && !(await confirmSheet("Send this quotation?", `${rec.patient.name} gets the PDF on WhatsApp and can tap Accept to go ahead. After sending it can't be changed.`, "Send on WhatsApp"))) return;
     document.querySelectorAll("#recBody .btn").forEach((b) => b.disabled = true);
     try {
-      const q = await api("doctor_quote_save", { ...recRef, quotation_id: qDraft.quotation_id, valid_days: Number(qDraft.valid_days) || 15, notes: qDraft.notes, items });
-      if (send) { const r = await api("doctor_quote_send", { ...recRef, quotation_id: q.quotation_id }); toast(`Quotation ${r.number} is on its way to ${r.to}.`); }
+      const q = await api("doctor_quote_save", { ...recRef, quotation_id: qDraft.quotation_id, valid_days: Number(qDraft.valid_days) || 15, notes: qDraft.notes, items, ...(coun ? { for_counsellor: true } : {}) });
+      if (coun) toast(`Sent to the counsellor. They'll price it and talk to ${rec.patient.name}.`);
+      else if (send) { const r = await api("doctor_quote_send", { ...recRef, quotation_id: q.quotation_id }); toast(`Quotation ${r.number} is on its way to ${r.to}.`); }
       else toast(`Saved as draft ${q.number}. Not sent yet.`);
       qDraft = null; quotes = null; await loadQuotes();
     } catch (e) { if (e.message !== "auth") toast(e.message); drawRecord(); }
@@ -1287,6 +1290,7 @@
     if ($("qCancelEdit")) $("qCancelEdit").onclick = () => { qDraft = null; drawRecord(); };
     if ($("qSave")) $("qSave").onclick = () => saveQuote(false);
     if ($("qSaveSend")) $("qSaveSend").onclick = () => saveQuote(true);
+    if ($("qCoun")) $("qCoun").onclick = () => saveQuote(false, true);
   }
 
   function bindCare() {

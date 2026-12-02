@@ -211,6 +211,19 @@
   .key.alt { font-size: 16px; background: transparent; }
   .lock .err { background: #FFE3DD; margin: 0 auto 14px; max-width: 300px; }
   .lock .linkbtn { color: #CFE3DF; margin-top: 14px; }
+  /* Sign-in screen in the clinic's navy and gold (the screens after sign-in keep their own colours) */
+  .lock { background: radial-gradient(120% 90% at 50% 0%, #17283F 0%, #0F1B2D 60%); }
+  .lock-box::before { content: ""; display: block; width: 64px; height: 64px; margin: 0 auto 14px; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='none' stroke='%23C9A55C' stroke-width='1.5' stroke-linejoin='round'><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(0.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(45.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(90.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(135.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(180.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(225.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(270.0 32 32)'/><path d='M32 3 C37.2 10.3 37.2 18.8 32 24 C26.8 18.8 26.8 10.3 32 3Z' transform='rotate(315.0 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(22.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(67.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(112.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(157.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(202.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(247.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(292.5 32 32)'/><path d='M32 11 C34.6 15.7 34.6 21.1 32 24.5 C29.4 21.1 29.4 15.7 32 11Z' transform='rotate(337.5 32 32)'/><circle cx='32' cy='32' r='6.5'/><circle cx='32' cy='32' r='2' fill='%23C9A55C' stroke='none'/></svg>") center / contain no-repeat; }
+  .lock h2 { color: #F7F3EA; letter-spacing: .01em; }
+  .lock p, .lock .linkbtn, .person .sub { color: #CDBF9E; }
+  .person { background: rgba(201,165,92,.06); border-color: rgba(201,165,92,.35); color: #F7F3EA; }
+  .person:hover:not([disabled]), .person:focus-visible { border-color: #C9A55C; background: rgba(201,165,92,.14); }
+  .dots span { border-color: #C9A55C; }
+  .dots span.on { background: #C9A55C; }
+  .key { background: rgba(201,165,92,.08); color: #F7F3EA; border: 1px solid rgba(201,165,92,.25); }
+  .key:active { background: rgba(201,165,92,.25); }
+  .key.alt { border-color: transparent; color: #CDBF9E; }
+  .lock .btn { background: #C9A55C; color: #0F1B2D; border-color: #C9A55C; }
 
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 12px; z-index: 60; max-width: 90vw; }
   .loading { color: var(--muted); padding: 30px; text-align: center; }

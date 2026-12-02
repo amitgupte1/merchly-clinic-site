@@ -293,9 +293,9 @@
     <button class="tab" role="tab" data-tab="petty">Petty cash <span class="count" id="cPetty" hidden></span></button>
     <button class="tab" role="tab" data-tab="doctors">Doctors</button>
     <button class="tab" role="tab" data-tab="staff" id="staffTab" hidden>Staff</button>
-    <button class="tab" role="tab" data-tab="patients" id="plTab" hidden>Patient list</button>
     <button class="tab" role="tab" data-tab="treatments" id="trTab" hidden>Treatments</button>
     <button class="tab" role="tab" data-tab="reports" id="rpTab" hidden>Reports</button>
+    <button class="tab" role="tab" data-tab="patients" id="plTab" hidden>Patient list</button>
   </div></nav>
 </header>
 <main id="main" hidden></main>
@@ -1696,6 +1696,13 @@
           `<tr><td>${esc(CAT(l.category))}</td><td>${inr(l.value)}</td><td>${Number(l.pct)}%</td><td>${inr(l.amount)}</td></tr>`).join("")}</tbody></table>
           <p style="margin:10px 0 0;font-weight:700">Total payout ${inr(d.total)}</p>` : `<p class="sub">No treatments in this period.</p>`}</div>`).join("")}</div>
       ${R.low_stock.length ? `<p class="sub" style="margin-top:16px">Low on stock: ${R.low_stock.map((i) => `${esc(i.name)} (${qn(i.qty)} ${esc(i.unit)})`).join(", ")}. See the Stock tab.</p>` : ""}`}
+      <h3 class="subhead" style="margin-top:26px">Doctor targets</h3><div class="card" id="tgBox"><span class="sub">Loading…</span></div>
+      <h3 class="subhead" style="margin-top:26px">More reports</h3>
+      <div class="card"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:end">
+        <label style="flex:1;min-width:260px;display:grid;gap:4px;font-size:15px;color:var(--muted)">Report<select id="rlPick" style="font:inherit;font-size:16px;padding:8px 10px;border:2px solid var(--line);border-radius:10px;color:var(--ink)">${REPORTS.map(([k, l]) => `<option value="${k}" ${rl.report === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+        <button class="btn quiet" id="rlDown">Download Excel file</button></div>
+        <p class="sub" style="margin:8px 0 0">Uses the dates and the test-patient setting at the top of this page.</p>
+        <div id="rlOut" style="margin-top:12px;overflow-x:auto"></div></div>
       <h3 class="subhead" style="margin-top:26px">Daily summary</h3>
       <div class="card"><p style="margin:0 0 10px">Every evening, a short summary with patients seen, money collected and due, no-shows, quotes accepted and anything that needs attention.</p>
         <div class="trgrid" style="grid-template-columns:auto 140px 1fr;align-items:end">
@@ -1729,6 +1736,14 @@
           const g = $("fGo"); g.disabled = true;
           try { await api("desk_payout_settings", { doctor_id: d.doctor_id, payout: { default_pct: Number($("pyDef").value || 0), by_category: by } }); closeSheet(); toast("Percentages saved."); loadReports(); }
           catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); g.disabled = false; } }); });
+    $("rlPick").onchange = () => { rl.report = $("rlPick").value; loadRl(); };
+    $("rlDown").onclick = async () => {
+      try { const r = rl.data && rl.data.report === rl.report ? rl.data : await loadRl();
+        const file = xlsxFile([{ name: r.title.slice(0, 31), rows: r.rows }]);
+        const url = URL.createObjectURL(new Blob([file], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+        const a = document.createElement("a"); a.href = url; a.download = `${r.title} ${r.from} to ${r.to}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000); } catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); } };
+    loadRl(); loadTargets();
     $("smSave").onclick = async () => { const b = $("smSave"); b.disabled = true;
       try { data.summary = await api("desk_owner_summary_settings", { settings: { enabled: $("smOn").checked, time: $("smTime").value,
           whatsapp: $("smWa").checked,
@@ -2145,6 +2160,48 @@
       () => submit("desk_po_receive", { po_id: o.po_id, vendor_bill_no: $("rcBill").value,
         lines: o.lines.map((l, k) => ({ item_id: l.item_id, qty: document.querySelector(`[data-rq="${k}"]`).value, cost: document.querySelector(`[data-rc="${k}"]`).value })) },
         (r) => r.status === "received" ? "Everything arrived and is in stock." : "Added to stock. The rest of the order is still open."));
+  }
+
+  // ---------- Report library and targets (admin) ----------
+  const REPORTS = [["appointments_by_day", "Appointments by day"], ["new_vs_returning", "New and returning patients"], ["follow_ups", "Follow-ups due"],
+    ["revenue_by_treatment", "Revenue by treatment (with the period before)"], ["revenue_by_method", "Money received by payment method"], ["revenue_by_doctor", "Treatment value by doctor"],
+    ["patients_gender", "Patients by gender"], ["patients_age", "Patients by age"], ["patients_language", "Patients by language"], ["booking_source", "How bookings were made"],
+    ["feedback", "Patient feedback"], ["dues", "Bills still due"], ["packages", "Packages sold"], ["quotes", "Quotes sent and accepted"], ["stock", "Stock in and out"],
+    ["pharmacy_sales", "Pharmacy sales by product"], ["targets", "Doctor targets by month"]];
+  const rl = { report: "appointments_by_day", data: null };
+  async function loadRl() {
+    const [from, to] = rpDates(); if (!$("rlOut")) return;
+    $("rlOut").innerHTML = `<span class="sub">Loading…</span>`;
+    try {
+      const r = await api("desk_report", { report: rl.report, from, to, include_test: rp.test }); rl.data = r;
+      const keys = r.rows.length ? Object.keys(r.rows[0]) : [];
+      const fmt = (k, v) => v === null || v === undefined ? "–" : /\(Rs\)/.test(k) ? rs2(v) : typeof v === "number" ? Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 }) : esc(v);
+      $("rlOut").innerHTML = (r.note ? `<p class="sub" style="margin:0 0 8px">${esc(r.note)}</p>` : "") + (r.rows.length ? `<table class="mini"><thead><tr>${keys.map((k) => `<th>${esc(k)}</th>`).join("")}</tr></thead><tbody>
+        ${r.rows.slice(0, 200).map((x) => `<tr>${keys.map((k) => `<td>${fmt(k, x[k])}</td>`).join("")}</tr>`).join("")}</tbody></table>
+        ${r.rows.length > 200 ? `<p class="sub">Showing 200 of ${r.rows.length} rows. The download has all of them.</p>` : ""}` : `<p class="sub" style="margin:0">Nothing for these dates.</p>`);
+      return r;
+    } catch (e) { if ($("rlOut")) $("rlOut").innerHTML = `<span class="sub">${esc(e.message)}</span>`; throw e; }
+  }
+  let tgMonth = "";
+  async function loadTargets(save) {
+    if (!$("tgBox")) return;
+    try { const T = await api("desk_targets", { month: tgMonth, ...(save ? { targets: save } : {}) }); tgMonth = T.month; drawTargets(T); if (save) toast("Targets saved."); }
+    catch (e) { if ($("tgBox")) $("tgBox").innerHTML = `<span class="sub">${esc(e.message)}</span>`; }
+  }
+  function drawTargets(T) {
+    const pace = T.is_current ? T.days_gone / T.days_in_month : 1;
+    $("tgBox").innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><button class="btn quiet small" data-tgm="-1">&lsaquo;</button><strong>${esc(T.label)}</strong><button class="btn quiet small" data-tgm="1">&rsaquo;</button>
+        <span class="sub">Treatment value each doctor sent for billing, before GST.${T.is_current ? ` ${T.days_gone} of ${T.days_in_month} days gone.` : ""}</span></div>
+      <table class="mini"><thead><tr><th>Doctor</th><th style="width:160px">Target (₹)</th><th>Achieved</th><th style="width:34%">Progress</th></tr></thead><tbody>
+      ${T.doctors.map((d) => { const pct = d.target ? Math.round(Number(d.achieved) / Number(d.target) * 100) : null, onPace = d.target ? Number(d.achieved) >= Number(d.target) * pace : null;
+        return `<tr><td><strong>${esc(d.name)}</strong><div class="sub">${d.visits} visit${d.visits === 1 ? "" : "s"}</div></td>
+          <td><input type="number" min="0" step="1000" data-tg="${esc(d.staff_id)}" value="${esc(d.target ?? "")}" placeholder="No target" style="width:140px"></td>
+          <td>${rs2(d.achieved)}${pct !== null ? `<div class="sub">${pct}%</div>` : ""}</td>
+          <td>${d.target ? `<div style="height:10px;border-radius:99px;background:#E7ECEA;overflow:hidden"><div style="height:100%;width:${Math.min(100, pct)}%;background:${onPace ? "var(--ok)" : "var(--amber)"}"></div></div>
+            <div class="sub">${pct >= 100 ? "Target reached" : onPace ? "On pace" : T.is_current ? `Behind pace: ${rs2(Number(d.target) * pace - Number(d.achieved))} short so far` : "Not reached"}</div>` : `<span class="sub">Set a target to track it</span>`}</td></tr>`; }).join("")}
+      </tbody></table><button class="btn" id="tgSave" style="margin-top:10px">Save targets</button>`;
+    document.querySelectorAll("[data-tgm]").forEach((b) => b.onclick = () => { const d = new Date(T.month + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + Number(b.dataset.tgm)); tgMonth = d.toISOString().slice(0, 10); loadTargets(); });
+    $("tgSave").onclick = () => loadTargets([...document.querySelectorAll("[data-tg]")].map((i) => ({ staff_id: i.dataset.tg, amount: i.value })));
   }
   // ---------- sheets ----------
   function openSheet(html, onGo) {

@@ -1441,14 +1441,21 @@
           `<tr><td>${esc(CAT(l.category))}</td><td>${inr(l.value)}</td><td>${Number(l.pct)}%</td><td>${inr(l.amount)}</td></tr>`).join("")}</tbody></table>
           <p style="margin:10px 0 0;font-weight:700">Total payout ${inr(d.total)}</p>` : `<p class="sub">No treatments in this period.</p>`}</div>`).join("")}</div>
       ${R.low_stock.length ? `<p class="sub" style="margin-top:16px">Low on stock: ${R.low_stock.map((i) => `${esc(i.name)} (${qn(i.qty)} ${esc(i.unit)})`).join(", ")}. See the Stock tab.</p>` : ""}`}
-      <h3 class="subhead" style="margin-top:26px">Daily summary on WhatsApp</h3>
-      <div class="card"><p style="margin:0 0 10px">Every evening, a short WhatsApp message with patients seen, money collected and due, no-shows, quotes accepted and anything that needs attention.
-        It goes to admins with a phone number${(data.summary && data.summary.admins.length) ? ` (${data.summary.admins.map((a) => esc(a.name)).join(", ")})` : ""} and any extra numbers below.</p>
+      <h3 class="subhead" style="margin-top:26px">Daily summary</h3>
+      <div class="card"><p style="margin:0 0 10px">Every evening, a short summary with patients seen, money collected and due, no-shows, quotes accepted and anything that needs attention.</p>
         <div class="trgrid" style="grid-template-columns:auto 140px 1fr;align-items:end">
           <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="smOn" ${S.enabled !== false ? "checked" : ""} style="width:20px;height:20px"> Send it</label>
-          <label>Time<input type="time" id="smTime" value="${esc(S.time || "20:30")}"></label>
-          <label>Extra numbers (comma separated)<input type="text" id="smPh" value="${esc((S.extra_phones || []).join(", "))}" placeholder="+919812345678"></label></div>
-        <button class="btn" id="smSave" style="margin-top:10px">Save</button></div>`;
+          <label>Time<input type="time" id="smTime" value="${esc(S.time || "20:30")}"></label><span></span></div>
+        <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:16px"><input type="checkbox" id="smWa" ${S.whatsapp !== false ? "checked" : ""} style="width:20px;height:20px"> On WhatsApp</label>
+        <p class="sub" style="margin:4px 0 6px">To admins with a phone number${(data.summary && data.summary.admins.length) ? ` (${data.summary.admins.map((a) => esc(a.name)).join(", ")})` : ""} and any extra numbers here.</p>
+        <div class="trgrid" style="grid-template-columns:1fr"><label>Extra numbers (comma separated)<input type="text" id="smPh" value="${esc((S.extra_phones || []).join(", "))}" placeholder="+919812345678"></label></div>
+        <p style="margin:16px 0 4px;color:var(--ink)">By email</p>
+        <div class="trgrid" style="grid-template-columns:1fr"><label>Email addresses (comma separated; leave empty for no email)<input type="text" id="smEm" inputmode="email" autocomplete="off" value="${esc((S.emails || []).join(", "))}" placeholder="owner@example.com"></label></div>
+        ${(() => { const L = data.summary && data.summary.last_email; if (!L) return "";
+          const st = L.status === "sent" ? "sent" : L.status === "failed" ? "not sent" : "sending";
+          return `<p class="sub" style="margin:8px 0 0">Last email: ${esc(L.when)} to ${esc(L.to)}, ${st}${L.status !== "sent" && L.error ? `. ${esc(L.error)}` : ""}.</p>`; })()}
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"><button class="btn" id="smSave">Save</button>
+          <button class="btn quiet" id="smTest" ${(S.emails || []).length ? "" : "disabled"}>Send a test email now</button></div></div>`;
     document.querySelectorAll("[data-rg]").forEach((b) => b.onclick = () => { rp.range = b.dataset.rg; if (rp.range === "custom") { rp.from = rp.from || isoD(new Date(Date.now() - 29 * 864e5)); rp.to = rp.to || isoD(new Date()); } drawReports(null); loadReports(); });
     if ($("rpFrom")) { $("rpFrom").onchange = () => { rp.from = $("rpFrom").value; loadReports(); }; $("rpTo").onchange = () => { rp.to = $("rpTo").value; loadReports(); }; }
     $("rpTest").onchange = () => { rp.test = $("rpTest").checked; loadReports(); };
@@ -1469,7 +1476,13 @@
           catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); g.disabled = false; } }); });
     $("smSave").onclick = async () => { const b = $("smSave"); b.disabled = true;
       try { data.summary = await api("desk_owner_summary_settings", { settings: { enabled: $("smOn").checked, time: $("smTime").value,
-          extra_phones: $("smPh").value.split(",").map((x) => x.trim().replace(/\s/g, "")).filter(Boolean) } }); toast("Daily summary settings saved."); }
+          whatsapp: $("smWa").checked,
+          extra_phones: $("smPh").value.split(",").map((x) => x.trim().replace(/\s/g, "")).filter(Boolean),
+          emails: $("smEm").value.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean) } }); toast("Daily summary settings saved."); drawReports(data.reports); return; }
+      catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); } b.disabled = false; };
+    $("smTest").onclick = async () => { const b = $("smTest"); b.disabled = true;
+      try { const r = await api("desk_owner_summary_test_email", {}); toast(`Test email on its way to ${r.queued} address${r.queued > 1 ? "es" : ""}. Check the inbox (and spam) in a minute.`);
+        setTimeout(async () => { try { data.summary = await api("desk_owner_summary_settings"); if (data.reports && $("smTest")) drawReports(data.reports); } catch (_) {} }, 8000); }
       catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); } b.disabled = false; };
   }
 

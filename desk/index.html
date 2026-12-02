@@ -35,6 +35,13 @@
   .tab[aria-selected="true"] { color: #fff; border-bottom-color: var(--blush); }
   .count { background: rgba(255,255,255,.18); color: #fff; border-radius: 999px; padding: 0 8px; font-size: 13px; min-width: 22px; text-align: center; }
   .count.hot { background: var(--alert); }
+  /* Two rows: a few main sections, then the pages inside the chosen section */
+  nav.groups { padding-top: 4px; }
+  nav.subnav { gap: 6px; padding: 6px 14px 8px; background: rgba(0,0,0,.16); max-width: none; }
+  nav.subnav > .inner { display: flex; gap: 6px; max-width: 1472px; margin: 0 auto; width: 100%; overflow-x: auto; }
+  nav.subnav .tab { border: 1px solid rgba(255,255,255,.22); border-radius: 999px; padding: 4px 14px; font-size: 15px; font-weight: 600; }
+  nav.subnav .tab[aria-selected="true"] { background: #fff; color: var(--malachite); border-color: #fff; }
+  nav.subnav .tab[aria-selected="true"] .count:not(.hot) { background: rgba(14,74,69,.15); color: var(--malachite); }
 
   main { max-width: 1500px; margin: 0 auto; padding: 18px 22px 40px; }
   @media (max-width: 700px) { main { padding: 12px; } .bar { padding: 8px 12px 0; gap: 10px; } .bar h1 { font-size: 17px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -233,7 +240,15 @@
 <header hidden id="head">
   <div class="bar"><h1 id="clinic">Front desk</h1>
     <div class="meta"><span class="clock" id="date"></span><span id="clock"></span><span class="me" id="me"></span><button class="lockbtn" id="lockBtn">Lock</button></div></div>
-  <nav role="tablist">
+  <nav class="groups" role="tablist" aria-label="Sections">
+    <button class="tab grp" role="tab" data-grp="today">Today</button>
+    <button class="tab grp" role="tab" data-grp="bookings">Bookings <span class="count" hidden></span></button>
+    <button class="tab grp" role="tab" data-grp="alerts">Alerts <span class="count" hidden></span></button>
+    <button class="tab grp" role="tab" data-grp="money">Money <span class="count" hidden></span></button>
+    <button class="tab grp" role="tab" data-grp="clinic">Clinic</button>
+    <button class="tab grp" role="tab" data-grp="reports">Reports</button>
+  </nav>
+  <nav class="subnav" id="subnav" role="tablist" aria-label="Pages" hidden><div class="inner">
     <button class="tab" role="tab" data-tab="today" aria-selected="true">Today</button>
     <button class="tab" role="tab" data-tab="appts">Appointments</button>
     <button class="tab" role="tab" data-tab="alerts">Alerts <span class="count" id="cAlerts" hidden></span></button>
@@ -241,16 +256,16 @@
     <button class="tab" role="tab" data-tab="quotes">Quotes <span class="count" id="cQuote" hidden></span></button>
     <button class="tab" role="tab" data-tab="packages">Packages</button>
     <button class="tab" role="tab" data-tab="calls">Calls to make <span class="count" id="cCalls" hidden></span></button>
+    <button class="tab" role="tab" data-tab="move">Bookings to move <span class="count" id="cMove" hidden></span></button>
     <button class="tab" role="tab" data-tab="waitlist">Waitlist</button>
     <button class="tab" role="tab" data-tab="stock">Stock</button>
     <button class="tab" role="tab" data-tab="petty">Petty cash <span class="count" id="cPetty" hidden></span></button>
-    <button class="tab" role="tab" data-tab="move">Bookings to move <span class="count" id="cMove" hidden></span></button>
     <button class="tab" role="tab" data-tab="doctors">Doctors</button>
     <button class="tab" role="tab" data-tab="staff" id="staffTab" hidden>Staff</button>
     <button class="tab" role="tab" data-tab="patients" id="plTab" hidden>Patient list</button>
     <button class="tab" role="tab" data-tab="treatments" id="trTab" hidden>Treatments</button>
     <button class="tab" role="tab" data-tab="reports" id="rpTab" hidden>Reports</button>
-  </nav>
+  </div></nav>
 </header>
 <main id="main" hidden></main>
 
@@ -374,8 +389,36 @@
   }
 
   // ---------- tabs ----------
-  document.querySelectorAll(".tab").forEach((t) => t.onclick = () => { tab = t.dataset.tab; qEdit = null; setTab(); refresh(); });
-  function setTab() { document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === tab))); }
+  // Sections on the top row; the pages of the chosen section on the row below (only when it has more than one).
+  const GROUPS = { today: ["today"], bookings: ["appts", "calls", "move", "waitlist"], alerts: ["alerts"],
+    money: ["billing", "quotes", "packages", "petty"], clinic: ["doctors", "treatments", "stock", "staff"], reports: ["reports", "patients"] };
+  const lastInGroup = {};
+  const groupOf = (t) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(t)) || "today";
+  const pageBtn = (t) => document.querySelector(`#subnav .tab[data-tab="${t}"]`);
+  const visiblePages = (g) => GROUPS[g].filter((t) => pageBtn(t) && !pageBtn(t).hidden);
+  document.querySelectorAll("#subnav .tab").forEach((t) => t.onclick = () => { tab = t.dataset.tab; qEdit = null; setTab(); refresh(); });
+  document.querySelectorAll(".grp").forEach((b) => b.onclick = () => {
+    const pages = visiblePages(b.dataset.grp); if (!pages.length) return;
+    tab = pages.includes(lastInGroup[b.dataset.grp]) ? lastInGroup[b.dataset.grp] : pages[0]; qEdit = null; setTab(); refresh(); });
+  function setTab() {
+    const g = groupOf(tab); lastInGroup[g] = tab;
+    document.querySelectorAll("#subnav .tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === tab)));
+    document.querySelectorAll(".grp").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.grp === g)));
+    document.querySelectorAll("#subnav .tab").forEach((t) => t.style.display = GROUPS[g].includes(t.dataset.tab) ? "" : "none");
+    $("subnav").hidden = visiblePages(g).length < 2;
+    syncGroups();
+  }
+  // A section shows the total of its pages' counts, red if any of them is urgent; a section with no pages for this person is hidden.
+  function syncGroups() {
+    document.querySelectorAll(".grp").forEach((b) => {
+      const pages = visiblePages(b.dataset.grp); b.hidden = !pages.length;
+      const c = b.querySelector(".count"); if (!c) return;
+      let n = 0, hot = false;
+      pages.forEach((t) => { const k = pageBtn(t).querySelector(".count"); if (k && !k.hidden) { n += Number(k.textContent) || 0; hot = hot || k.classList.contains("hot"); } });
+      c.hidden = !n; c.textContent = n; c.classList.toggle("hot", hot);
+    });
+  }
+  new MutationObserver(syncGroups).observe($("subnav"), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class"] });
 
   async function refresh(quiet) {
     if (!SESSION) return;

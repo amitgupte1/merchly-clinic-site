@@ -226,6 +226,7 @@
     <button class="tab" role="tab" data-tab="billing">Billing <span class="count" id="cBill" hidden></span></button>
     <button class="tab" role="tab" data-tab="quotes">Quotes <span class="count" id="cQuote" hidden></span></button>
     <button class="tab" role="tab" data-tab="packages">Packages</button>
+    <button class="tab" role="tab" data-tab="calls">Calls to make <span class="count" id="cCalls" hidden></span></button>
     <button class="tab" role="tab" data-tab="waitlist">Waitlist</button>
     <button class="tab" role="tab" data-tab="stock">Stock</button>
     <button class="tab" role="tab" data-tab="move">Bookings to move <span class="count" id="cMove" hidden></span></button>
@@ -383,6 +384,7 @@
       if (tab === "patients" && !quiet) drawPatientList();
       if (tab === "packages" && !quiet) { data.packages = await api("desk_packages"); drawPackages(); }
       if (tab === "waitlist" && !quiet) { data.waitlist = await api("desk_waitlist"); drawWaitlist(); }
+      if (tab === "calls") { data.calls = await api("desk_call_list", { show: callsShow }); drawCalls(); }
       if (tab === "stock" && !quiet) { data.stock = await api("desk_stock"); drawStock(); }
       if (tab === "reports" && !quiet) await loadReports();
       if (tab === "treatments" && !quiet) { data.trAdmin = await api("desk_treatments_admin"); drawTreatments(); }
@@ -931,6 +933,87 @@
     };
   }
 
+  // ---------- Calls to make (follow-up calls by the phone agent) ----------
+  const CALLS_API = "https://ywmujwgdqizmoszqvvlu.supabase.co/functions/v1/clinic-calls";
+  let callsShow = "open";
+  const CLS = { to_call: ["To call", "warn"], booked: ["Booked", "good"], not_interested: ["Not interested", ""], removed: ["Removed", ""] };
+  const CALL_STATE = { sending: "Starting the call…", sent: "Called", mocked: "Test patient: not really called", failed: "Couldn't call" };
+  function drawCalls() {
+    const D = data.calls, items = D.items;
+    const open = items.filter((x) => x.status === "to_call").length;
+    if ($("cCalls")) { $("cCalls").textContent = open; $("cCalls").hidden = !open || callsShow !== "open"; }
+    const row = (x) => { const st = CLS[x.status] || [x.status, ""]; const lc = x.last_call;
+      return `<tr><td><strong>${esc(x.name)}</strong>${x.is_test ? ` <span class="tag">Test</span>` : ""}<div class="sub">${esc(x.phone || "No phone")} · ${esc(x.code || "")}</div>
+          ${x.calls_ok ? "" : `<div class="sub" style="color:var(--alert)">Hasn't agreed to phone calls</div>`}</td>
+        <td><strong>${esc(x.advised)}</strong>${x.note ? `<div class="sub">For the caller: ${esc(x.note)}</div>` : ""}
+          ${x.quote ? `<div class="sub">Quotation ${esc(x.quote.number)} · ${rupees(x.quote.total)}</div>` : `<div class="sub">No quotation</div>`}</td>
+        <td><span class="tag ${st[1]}">${esc(st[0])}</span>${x.booked ? `<div class="sub" style="color:var(--ok)">Has an appointment: ${esc(x.booked)}</div>` : ""}
+          ${lc ? `<div class="sub">${esc(CALL_STATE[lc.status] || lc.status)} ${esc(lc.when)}${lc.seconds ? ` · ${Math.round(lc.seconds / 60) || "<1"} min` : ""}</div>
+            ${lc.summary ? `<div class="sub" style="color:var(--ink)">${esc(lc.summary)}</div>` : lc.status === "failed" && lc.error ? `<div class="sub">${esc(lc.error)}</div>` : ""}` : `<div class="sub">Not called yet</div>`}
+          <div class="sub">Added ${esc(x.added)}${x.added_by ? ` by ${esc(x.added_by)}` : ""}${x.calls_made ? ` · ${x.calls_made} call${x.calls_made > 1 ? "s" : ""}` : ""}</div></td>
+        <td style="white-space:nowrap">${x.status === "to_call" ? `<button class="btn small" data-callnow="${esc(x.id)}" ${x.calls_ok && x.phone ? "" : "disabled"}>Call now</button>
+            <button class="btn quiet small" data-cledit="${esc(x.id)}">Edit</button>
+            <div style="margin-top:6px"><button class="linkbtn" data-clst="${esc(x.id)}" data-to="booked">Booked</button> · <button class="linkbtn" data-clst="${esc(x.id)}" data-to="not_interested">Not interested</button> · <button class="linkbtn" style="color:var(--alert)" data-clst="${esc(x.id)}" data-to="removed">Remove</button></div>`
+          : `<button class="linkbtn" data-clst="${esc(x.id)}" data-to="to_call">Put back on the list</button>`}</td></tr>`; };
+    $("main").innerHTML = `<div class="page-head"><h2>Calls to make</h2><p>Patients a doctor advised a treatment for who haven't booked yet. "Call now" has the phone assistant ring them, remind them what the doctor advised and help them book. It gives prices only if they ask. Calls go out ${esc(D.calling_hours)}.</p>
+        <button class="btn" id="clNew" style="margin-left:auto">Add a patient</button></div>
+      <div class="seg" style="margin-bottom:12px">${[["open", "To call"], ["booked", "Booked"], ["not_interested", "Not interested"], ["all", "All"]].map(([k, l]) => `<button class="btn ${callsShow === k ? "" : "quiet"} small" data-clshow="${k}">${l}</button>`).join(" ")}</div>
+      ${items.length ? `<table><thead><tr><th>Patient</th><th>Advised</th><th>Status and last call</th><th></th></tr></thead><tbody>${items.map(row).join("")}</tbody></table>`
+        : `<div class="empty">${callsShow === "open" ? "Nobody to call. Add a patient who was advised a treatment but hasn't booked it." : "Nobody here."}</div>`}`;
+    $("clNew").onclick = () => editCall(null);
+    document.querySelectorAll("[data-clshow]").forEach((b) => b.onclick = async () => { callsShow = b.dataset.clshow; data.calls = await api("desk_call_list", { show: callsShow }); drawCalls(); });
+    document.querySelectorAll("[data-cledit]").forEach((b) => b.onclick = () => editCall(items.find((x) => x.id === b.dataset.cledit)));
+    document.querySelectorAll("[data-clst]").forEach((b) => b.onclick = async () => {
+      try { await api("desk_call_list_save", { id: b.dataset.clst, status: b.dataset.to }); toast(b.dataset.to === "to_call" ? "Back on the list." : "Updated."); data.calls = await api("desk_call_list", { show: callsShow }); drawCalls(); }
+      catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); } });
+    document.querySelectorAll("[data-callnow]").forEach((b) => b.onclick = () => { const x = items.find((i) => i.id === b.dataset.callnow);
+      openSheet(`<h3>Call ${esc(x.name)} now?</h3>
+        <p>The phone assistant rings ${esc(x.phone)} from the clinic's number. After confirming who they're speaking with, it reminds them that the doctor advised <strong>${esc(x.advised)}</strong>, answers questions and helps them book. It only mentions the price if they ask${x.quote ? `, using quotation ${esc(x.quote.number)}` : ""}.</p>
+        <p class="sub">The call summary appears here when the call ends.</p>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Call now</button></div>`,
+        async () => { const go = $("fGo"); go.disabled = true;
+          try {
+            const r = await fetch(CALLS_API, { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": KEY }, body: JSON.stringify({ action: "desk_followup_call", args: { id: x.id }, session: SESSION }) });
+            const j = await r.json().catch(() => ({}));
+            if (r.status === 401) { closeSheet(); showLock("device"); return; }
+            if (!j.ok) { if (j.error?.code === "SIGNED_OUT") { closeSheet(); lockNow(true); return; } throw new Error(j.error?.message || "The call couldn't be started."); }
+            closeSheet(); toast(j.result.mocked ? "Test patient: logged, but no real call was made." : `Calling ${x.name} now.`);
+            data.calls = await api("desk_call_list", { show: callsShow }); drawCalls();
+          } catch (e) { showErr(e.message); go.disabled = false; } }); });
+  }
+  async function editCall(x) {
+    let who = x ? { patient_id: x.patient_id, name: x.name, phone: x.phone } : null, quotes = [];
+    openSheet(`<h3>${x ? `Edit: ${esc(x.name)}` : "Add a patient to call"}</h3>
+      <div id="clWho"></div>
+      <label>Treatment the doctor advised<input type="text" id="clAdv" maxlength="200" value="${esc(x?.advised || "")}" placeholder="e.g. Chemical peel, course of 4"></label>
+      <label>Quotation (optional, used only if the patient asks the price)<select id="clQ"><option value="">No quotation</option></select></label>
+      <label>Note for the phone assistant (optional)<textarea id="clNote" maxlength="600" rows="3" placeholder="e.g. Was worried about downtime. Prefers Saturday mornings.">${esc(x?.note || "")}</textarea></label>
+      <p class="sub" style="margin-top:-6px">The assistant can mention this note to the patient, so don't write anything they shouldn't hear.</p>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">${x ? "Save" : "Add"}</button></div>`, null);
+    const loadQuotes = async () => { $("clQ").innerHTML = `<option value="">No quotation</option>`; if (!who) return;
+      try { quotes = (await api("desk_call_list_quotes", { patient_id: who.patient_id })).quotes;
+        $("clQ").innerHTML = `<option value="">No quotation</option>` + quotes.map((q) => `<option value="${esc(q.id)}">${esc(q.number)} · ${esc(q.items || "")} · ${rupees(q.total)}</option>`).join("");
+        if (x?.quote) $("clQ").value = x.quote.id; else if (quotes[0]) $("clQ").value = quotes[0].id;
+      } catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); } };
+    const drawWho = () => { $("clWho").innerHTML = who
+        ? `<div class="chosen" style="margin-bottom:10px"><span><strong>${esc(who.name)}</strong> <span style="color:var(--muted)">${esc(who.phone || "")}</span></span>${x ? "" : `<button class="linkbtn" id="clChange" style="margin-left:auto">Change</button>`}</div>`
+        : `<label>Patient: search by name, phone or ID<input id="clFind" autocomplete="off" placeholder="e.g. Priya or 98200"></label><div class="pick" id="clPick" style="margin-bottom:10px"></div>`;
+      if ($("clChange")) $("clChange").onclick = () => { who = null; drawWho(); loadQuotes(); };
+      if ($("clFind")) { let tm; $("clFind").oninput = () => { clearTimeout(tm); const v = $("clFind").value.trim(); tm = setTimeout(async () => {
+        if (v.length < 2) { $("clPick").innerHTML = ""; return; }
+        try { const r = await api("desk_patients", { q: v }); if (!$("clPick")) return;
+          $("clPick").innerHTML = r.patients.length ? r.patients.map((p, i) => `<button data-cp="${i}"><strong>${esc(p.name)}</strong> <span class="sub">${esc(p.phone)} · ${esc(p.code || "")}</span></button>`).join("") : `<p style="color:var(--muted);margin:4px 0">No patient found. Register them at the kiosk or when they call.</p>`;
+          $("clPick").querySelectorAll("[data-cp]").forEach((b) => b.onclick = () => { who = r.patients[+b.dataset.cp]; drawWho(); loadQuotes(); });
+        } catch (er) { if (!["locked", "device"].includes(er.message)) showErr(er.message); } }, 250); }; $("clFind").focus(); } };
+    drawWho(); loadQuotes();
+    $("fGo").onclick = () => {
+      if (!who) return showErr("Choose the patient.");
+      if ($("clAdv").value.trim().length < 2) return showErr("Write the treatment the doctor advised.");
+      const args = { advised: $("clAdv").value, note: $("clNote").value, quotation_id: $("clQ").value };
+      submit("desk_call_list_save", x ? { id: x.id, ...args } : { patient_id: who.patient_id, ...args }, x ? "Saved." : `${who.name} is on the list to call.`);
+    };
+  }
+
 
   // ---------- Stock ----------
   const KIND = { purchase: "Arrived", use: "Used", adjust: "Count corrected", expired: "Expired / thrown away", return: "Returned" };
@@ -1206,6 +1289,7 @@
       if (tab === "staff") { data.staff = await api("desk_staff_admin"); drawStaff(); }
       if (tab === "packages") { data.packages = await api("desk_packages"); drawPackages(); }
       if (tab === "waitlist") { data.waitlist = await api("desk_waitlist"); drawWaitlist(); }
+      if (tab === "calls") { data.calls = await api("desk_call_list", { show: callsShow }); drawCalls(); }
       if (tab === "stock") { data.stock = await api("desk_stock"); drawStock(); }
       if (tab === "quotes" && !qEdit) { data.quotes = await api("desk_quotes"); drawQuotes(); } }
     catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); if (go) go.disabled = false; }

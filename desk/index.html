@@ -210,6 +210,16 @@
   .person { background: rgba(255,255,255,.08); color: #fff; border: 2px solid rgba(255,255,255,.2); border-radius: 12px; padding: 12px; font-size: 18px; font-weight: 600; }
   .person .sub { display: block; font-size: 14px; font-weight: 400; color: #CFE3DF; }
   .person[disabled] { opacity: .45; }
+  .clockbtn { margin-top: 18px; background: #fff; color: var(--malachite); border: 0; border-radius: 12px; min-height: 52px; padding: 0 22px; font: inherit; font-size: 18px; font-weight: 700; }
+  .person .st { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 600; border-radius: 999px; padding: 0 8px; background: rgba(255,255,255,.15); }
+  .person .st.in { background: #D9F2E6; color: #11593A; }
+  .clockdone { font-size: 46px; font-weight: 700; margin: 6px 0; }
+  .att-grid { border-collapse: collapse; font-size: 12px; }
+  .att-grid td, .att-grid th { border: 1px solid var(--line); padding: 2px 0; text-align: center; min-width: 24px; }
+  .att-grid th.nm, .att-grid td.nm { text-align: left; padding: 2px 8px; white-space: nowrap; min-width: 140px; }
+  .att-grid .P { background: var(--ok-bg); color: var(--ok); } .att-grid .L { background: var(--amber-bg); color: var(--amber); }
+  .att-grid .A { background: var(--alert-bg); color: var(--alert); } .att-grid .V { background: #E4ECFB; color: #2F4E8C; }
+  .att-grid .H, .att-grid .O, .att-grid .N { color: #9AA6A2; } .att-grid .X { background: #FFF4D6; color: #8A5A00; }
   .dots { display: flex; justify-content: center; gap: 12px; margin: 10px 0 18px; }
   .dots span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; }
   .dots span.on { background: #fff; }
@@ -294,6 +304,7 @@
     <button class="tab" role="tab" data-tab="petty">Petty cash <span class="count" id="cPetty" hidden></span></button>
     <button class="tab" role="tab" data-tab="doctors">Doctors</button>
     <button class="tab" role="tab" data-tab="staff" id="staffTab" hidden>Staff</button>
+    <button class="tab" role="tab" data-tab="attendance" id="attTab" hidden>Attendance</button>
     <button class="tab" role="tab" data-tab="treatments" id="trTab" hidden>Treatments</button>
     <button class="tab" role="tab" data-tab="reports" id="rpTab" hidden>Reports</button>
     <button class="tab" role="tab" data-tab="patients" id="plTab" hidden>Patient list</button>
@@ -354,13 +365,14 @@
     }
     try {
       const r = await api("desk_staff");
-      lockState = { staff: r.staff, chosen: null, pin: "", confirm: null, setup: r.needs_setup, error: "", clinic: r.clinic };
+      lockState = { staff: r.staff, chosen: null, pin: "", confirm: null, setup: r.needs_setup, error: "", clinic: r.clinic, mode: null };
       $("clinic").textContent = r.clinic; document.title = `Front desk · ${r.clinic}`;
       drawLock();
     } catch (e) { if (e.message !== "device") $("lockBox").innerHTML = `<h2>Can't reach the clinic system</h2><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Try again</button>`; }
   }
   function drawLock() {
     const L = lockState;
+    if (L.mode === "clock") return drawClock();
     if (!L.chosen) {
       $("lockBox").innerHTML = `<h2>${esc(L.clinic || "Front desk")}</h2>
         <p>${L.setup ? "First-time setup. The admin chooses a PIN first, then sets PINs for everyone else." : "Who's at the desk?"}</p>
@@ -368,8 +380,9 @@
           const off = L.setup ? s.role !== "admin" : !s.has_pin;
           return `<button class="person" data-staff="${esc(s.staff_id)}" ${off ? "disabled" : ""}>${esc(s.name)}
             <span class="sub">${s.role === "admin" ? "Admin" : "Front desk"}${!s.has_pin && !L.setup ? " · Ask the admin to set a PIN" : ""}</span></button>`;
-        }).join("")}</div>`;
+        }).join("")}</div>${L.setup ? "" : `<button class="clockbtn" id="toClock">Clock in or out</button>`}`;
       document.querySelectorAll("[data-staff]").forEach((b) => b.onclick = () => { L.chosen = L.staff.find((s) => s.staff_id === b.dataset.staff); L.pin = ""; L.error = ""; drawLock(); });
+      if ($("toClock")) $("toClock").onclick = openClock;
       return;
     }
     const creating = L.setup && !L.chosen.has_pin;
@@ -386,6 +399,7 @@
   }
   async function key(k) {
     const L = lockState; if (!L.chosen || busy) return;
+    if (L.mode === "clock") return clockKey(k);
     if (k === "back") { L.pin = L.pin.slice(0, -1); drawLock(); return; }
     if (k !== "ok") { if (L.pin.length < 6) { L.pin += k; L.error = ""; drawLock(); } return; }
     if (L.pin.length < 4) { L.error = "Enter at least 4 digits."; drawLock(); return; }
@@ -400,8 +414,59 @@
     } catch (e) { L.pin = ""; if (e.message !== "locked") L.error = e.message; drawLock(); }
     finally { busy = false; }
   }
+
+  // ---------- clock in / out (anyone with a PIN, doctors too) ----------
+  const CLK = { board: [], done: null, t: null };
+  async function openClock() {
+    const L = lockState; L.mode = "clock"; L.chosen = null; L.pin = ""; L.error = ""; CLK.done = null;
+    $("lockBox").innerHTML = `<div class="loading" style="color:#CFE3DF">Loading…</div>`;
+    try { CLK.board = (await api("desk_clock_board")).staff; drawClock(); }
+    catch (e) { if (e.message !== "device") { L.mode = null; drawLock(); toast(e.message); } }
+  }
+  function closeClock() { clearTimeout(CLK.t); lockState.mode = null; lockState.chosen = null; lockState.pin = ""; drawLock(); }
+  const first = (n) => /^Dr\.?\s/.test(n) ? "Dr " + n.replace(/^Dr\.?\s*/, "").split(" ")[0] : n.split(" ")[0];
+  const clkLabel = (p) => p.status === "in" ? `In since ${p.in}` : p.out ? `Out at ${p.out}` : "Not in yet";
+  function drawClock() {
+    const L = lockState;
+    if (CLK.done) {
+      const r = CLK.done, h = r.minutes != null ? `${Math.floor(r.minutes / 60)} h ${r.minutes % 60} min today` : "";
+      $("lockBox").innerHTML = `<h2>${r.action === "in" ? "Good " + (new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening") : "See you"}, ${esc(first(r.name))}</h2>
+        <p>${r.action === "in" ? "Clocked in at" : "Clocked out at"}</p><div class="clockdone">${esc(r.action === "in" ? r.in : r.out)}</div>
+        <p>${r.action === "in" && r.late_min ? `${r.late_min} min after your start time.` : r.action === "out" ? esc(h) : ""}</p>
+        <button class="clockbtn" id="clkBack">Done</button>`;
+      $("clkBack").onclick = closeClock; clearTimeout(CLK.t); CLK.t = setTimeout(closeClock, 6000); return;
+    }
+    if (!L.chosen) {
+      $("lockBox").innerHTML = `<h2>Clock in or out</h2><p>Tap your name, then enter your PIN.</p>
+        <div class="people">${CLK.board.map((p) => `<button class="person" data-clk="${esc(p.staff_id)}" ${p.has_pin ? "" : "disabled"}>${esc(p.name)}
+          <span class="st ${p.status === "in" ? "in" : ""}">${esc(clkLabel(p))}</span>${p.has_pin ? "" : `<span class="sub">Ask the admin to set a PIN</span>`}</button>`).join("")}</div>
+        <button class="linkbtn" id="clkCancel">Back</button>`;
+      document.querySelectorAll("[data-clk]").forEach((b) => b.onclick = () => { L.chosen = CLK.board.find((p) => p.staff_id === b.dataset.clk); L.pin = ""; L.error = ""; drawClock(); });
+      $("clkCancel").onclick = closeClock; return;
+    }
+    const going = L.chosen.status === "in" ? "out" : "in";
+    $("lockBox").innerHTML = `<h2>${going === "in" ? "Clock in" : "Clock out"}, ${esc(first(L.chosen.name))}</h2>
+      <p>${going === "out" ? `In since ${esc(L.chosen.in)}. ` : ""}Enter your PIN</p>
+      <div class="dots" aria-label="${L.pin.length} digits entered">${Array.from({ length: Math.max(4, L.pin.length) }, (_, i) => `<span class="${i < L.pin.length ? "on" : ""}"></span>`).join("")}</div>
+      ${L.error ? `<div class="err" role="alert">${esc(L.error)}</div>` : ""}
+      <div class="keys">${[1,2,3,4,5,6,7,8,9].map((n) => `<button class="key" data-k="${n}">${n}</button>`).join("")}
+        <button class="key alt" data-k="back" aria-label="Delete">⌫</button><button class="key" data-k="0">0</button><button class="key alt" data-k="ok">${going === "in" ? "Clock in" : "Clock out"}</button></div>
+      <button class="linkbtn" id="notMe">Not ${esc(first(L.chosen.name))}? Go back</button>`;
+    document.querySelectorAll("[data-k]").forEach((b) => b.onclick = () => key(b.dataset.k));
+    $("notMe").onclick = () => { L.chosen = null; L.pin = ""; L.error = ""; drawClock(); };
+  }
+  async function clockKey(k) {
+    const L = lockState;
+    if (k === "back") { L.pin = L.pin.slice(0, -1); drawClock(); return; }
+    if (k !== "ok") { if (L.pin.length < 6) { L.pin += k; L.error = ""; drawClock(); } return; }
+    if (L.pin.length < 4) { L.error = "Enter at least 4 digits."; drawClock(); return; }
+    busy = true;
+    try { CLK.done = await api("desk_clock", { staff_id: L.chosen.staff_id, pin: L.pin, action: L.chosen.status === "in" ? "out" : "in" }); L.pin = ""; drawClock(); }
+    catch (e) { L.pin = ""; if (e.message !== "locked") L.error = e.message; drawClock(); }
+    finally { busy = false; }
+  }
   document.addEventListener("keydown", (e) => {
-    if ($("lock").hidden || !lockState.chosen) return;
+    if ($("lock").hidden || !lockState.chosen || CLK.done) return;
     if (/^[0-9]$/.test(e.key)) key(e.key); else if (e.key === "Backspace") key("back"); else if (e.key === "Enter") key("ok");
   });
   function lockNow(expired) {
@@ -423,7 +488,7 @@
   // ---------- tabs ----------
   // Sections on the top row; the pages of the chosen section on the row below (only when it has more than one).
   const GROUPS = { today: ["today"], bookings: ["appts", "calls", "tasks", "move", "waitlist"], alerts: ["alerts"],
-    money: ["billing", "bills", "dayend", "quotes", "packages", "petty"], clinic: ["doctors", "treatments", "stock", "pharmacy", "staff"], reports: ["reports", "patients"] };
+    money: ["billing", "bills", "dayend", "quotes", "packages", "petty"], clinic: ["doctors", "treatments", "stock", "pharmacy", "staff", "attendance"], reports: ["reports", "patients"] };
   const lastInGroup = {};
   const groupOf = (t) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(t)) || "today";
   const pageBtn = (t) => document.querySelector(`#subnav .tab[data-tab="${t}"]`);
@@ -466,7 +531,7 @@
         return;
       }
       const t = await api("desk_today"); data.today = t;
-      $("me").textContent = t.me.name; $("staffTab").hidden = t.me.role !== "admin"; $("plTab").hidden = t.me.role !== "admin"; $("trTab").hidden = t.me.role !== "admin"; $("rpTab").hidden = t.me.role !== "admin";
+      $("me").textContent = t.me.name; $("staffTab").hidden = t.me.role !== "admin"; $("attTab").hidden = t.me.role !== "admin"; $("plTab").hidden = t.me.role !== "admin"; $("trTab").hidden = t.me.role !== "admin"; $("rpTab").hidden = t.me.role !== "admin";
       $("cAlerts").hidden = !t.alerts_open; $("cAlerts").textContent = t.alerts_open; $("cAlerts").classList.toggle("hot", t.alerts_emergency > 0);
       $("cMove").hidden = !t.to_move; $("cMove").textContent = t.to_move;
       $("cQuote").hidden = !t.quotes_accepted; $("cQuote").textContent = t.quotes_accepted; $("cQuote").classList.toggle("hot", t.quotes_accepted > 0);
@@ -494,6 +559,7 @@
       if (tab === "dayend" && !quiet) await loadDayEnd();
       if (tab === "pharmacy" && !quiet) { data.ph = await api("desk_pharmacy"); drawPharmacy(); }
       if (tab === "tasks") await loadTasks(quiet);
+      if (tab === "attendance" && !quiet) await loadAtt();
     } catch (e) { if (!["locked", "device"].includes(e.message) && !quiet) $("main").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
   }
   const tick = () => { const d = new Date(); $("clock").textContent = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
@@ -1064,6 +1130,107 @@
       tq = setTimeout(async () => { const r = await api("desk_patient_find", { q }).catch(() => ({ patients: [] }));
         $("tWho").innerHTML = r.patients.length ? `<div class="pick-list">${r.patients.map((x, i) => `<button type="button" data-tp="${i}"><strong>${esc(x.name)}</strong> <span class="sub">${esc(x.phone)}${x.is_test ? " · test" : ""}</span></button>`).join("")}</div>` : `<span class="sub">No patient found. You can write their number in the notes.</span>`;
         $("tWho").querySelectorAll("[data-tp]").forEach((b) => b.onclick = () => { st.patient = r.patients[Number(b.dataset.tp)]; who(); }); }, 250); };
+  }
+
+  // ---------- attendance (admin) ----------
+  const ATT = { view: "day", day: "", month: "", data: null };
+  const ATT_ST = { in: ["In now", "good"], present: ["Present", "good"], late: ["Late", "warn"], no_out: ["No clock-out", "warn"], absent: ["Absent", "bad"],
+    leave: ["On leave", ""], sick: ["Sick leave", ""], half_day: ["Half day", ""], holiday: ["Holiday", ""], off: ["Day off", ""], not_yet: ["Not in yet", ""], future: ["", ""], not_tracked: ["", ""] };
+  const ATT_LETTER = { present: "P", in: "P", late: "L", no_out: "X", absent: "A", leave: "V", sick: "V", half_day: "½", holiday: "H", off: "–", not_yet: "", future: "", not_tracked: "" };
+  const hrs = (m) => m == null ? "" : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} m`;
+  const shiftDay = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  async function loadAtt() {
+    if (!ATT.day) ATT.day = todayIso();
+    if (!ATT.month) ATT.month = ATT.day.slice(0, 7) + "-01";
+    ATT.data = await api("desk_attendance", ATT.view === "day" ? { view: "day", day: ATT.day } : { view: "month", month: ATT.month });
+    if (ATT.view === "day") ATT.hours = ATT.data.hours;
+    drawAtt();
+  }
+  function drawAtt() {
+    const D = ATT.data, pill = (v, l) => `<button class="btn ${ATT.view === v ? "" : "quiet"} small" data-av="${v}">${l}</button>`;
+    let body;
+    if (D.view === "day") {
+      const counts = {}; D.staff.forEach((p) => counts[p.status] = (counts[p.status] || 0) + 1);
+      const sum = [["in", "in now"], ["present", "present"], ["late", "late"], ["absent", "absent"], ["no_out", "no clock-out"]].filter(([k]) => counts[k]).map(([k, l]) => `<strong>${counts[k]}</strong> ${l}`).join(" · ");
+      body = `<div class="bar" style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
+          <button class="btn quiet small" id="aPrev" aria-label="Previous day">‹</button><input type="date" id="aDay" value="${esc(D.day)}" max="${todayIso()}" style="font:inherit;padding:6px 8px;border:2px solid var(--line);border-radius:10px">
+          <button class="btn quiet small" id="aNext" aria-label="Next day" ${D.day >= todayIso() ? "disabled" : ""}>›</button>
+          <strong style="margin-left:6px">${esc(D.label)}</strong>${D.holiday ? ` <span class="tag">Holiday: ${esc(D.holiday)}</span>` : ""}<span class="sub" style="margin-left:auto">${sum}</span></div>
+        <table><thead><tr><th>Name</th><th>Status</th><th>In</th><th>Out</th><th>Hours</th><th>Expected</th><th></th></tr></thead><tbody>
+        ${D.staff.map((p) => { const st = ATT_ST[p.status] || [p.status, ""];
+          return `<tr><td><strong>${esc(p.name)}</strong><div class="sub">${esc(ROLE_LABEL[p.role] || p.role)}</div></td>
+            <td>${st[0] ? `<span class="tag ${st[1]}">${esc(st[0])}</span>` : ""}${p.late_min ? `<div class="sub">${p.late_min} min late</div>` : ""}${p.leave_note ? `<div class="sub">${esc(p.leave_note)}</div>` : ""}</td>
+            <td>${esc(p.in || "")}</td><td>${esc(p.out || "")}</td><td>${esc(hrs(p.minutes))}</td>
+            <td class="sub">${p.starts ? `${esc(p.starts)} to ${esc(p.ends || "")}` : "Not set"}</td>
+            <td style="white-space:nowrap">${D.day <= todayIso() ? `<button class="linkbtn" data-afix="${esc(p.staff_id)}">Fix</button>` : ""}${p.edited ? `<div class="sub" title="${esc(p.edit_note || "")}">Changed by admin</div>` : ""}</td></tr>`; }).join("")}</tbody></table>`;
+    } else {
+      const days = Array.from({ length: D.days }, (_, i) => i + 1);
+      const mPrev = shiftDay(D.month, -1).slice(0, 7) + "-01", mNext = shiftDay(D.month, 32).slice(0, 7) + "-01";
+      body = `<div class="bar" style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
+          <button class="btn quiet small" id="aPrevM" aria-label="Previous month">‹</button><strong>${esc(D.label)}</strong>
+          <button class="btn quiet small" id="aNextM" aria-label="Next month" ${mNext > todayIso() ? "disabled" : ""}>›</button>
+          <button class="btn quiet small" id="aXls" style="margin-left:auto">Download Excel</button></div>
+        <table><thead><tr><th>Name</th><th>Working days</th><th>Present</th><th>Late</th><th>Absent</th><th>Leave</th><th>Half days</th><th>No clock-out</th><th>Hours</th></tr></thead><tbody>
+        ${D.staff.map((p) => `<tr><td><strong>${esc(p.name)}</strong><div class="sub">${esc(ROLE_LABEL[p.role] || p.role)}</div></td><td>${p.working_days}</td><td>${p.present}</td>
+          <td>${p.late ? `<span class="tag warn">${p.late}</span>` : 0}</td><td>${p.absent ? `<span class="tag bad">${p.absent}</span>` : 0}</td><td>${p.leave}</td><td>${p.half_days}</td>
+          <td>${p.no_out ? `<span class="tag warn">${p.no_out}</span>` : 0}</td><td>${esc(hrs(p.minutes))}</td></tr>`).join("")}</tbody></table>
+        <h3 class="subhead" style="margin-top:22px">Day by day</h3>
+        <div style="overflow-x:auto"><table class="att-grid"><thead><tr><th class="nm">Name</th>${days.map((d) => `<th>${d}</th>`).join("")}</tr></thead><tbody>
+        ${D.staff.map((p) => `<tr><td class="nm">${esc(p.name)}</td>${p.grid.map((g) => { const l = ATT_LETTER[g.status] ?? "";
+          const cls = { P: "P", L: "L", A: "A", V: "V", "½": "V", H: "H", "–": "O", X: "X" }[l] || "N";
+          return `<td class="${cls}" title="${esc((ATT_ST[g.status] || [g.status])[0] + (g.in ? ` · ${g.in}${g.out ? " to " + g.out : ""}` : ""))}">${l}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
+        <p class="sub" style="margin-top:8px">P present · L late · A absent · V leave · ½ half day · H holiday · – day off · X clocked in but no clock-out</p>`;
+    }
+    $("main").innerHTML = `<div class="page-head"><h2>Attendance</h2><p>Staff clock in and out with their PIN on this computer (Clock in or out on the lock screen), and doctors in their app.</p>
+        <span style="margin-left:auto;display:flex;gap:8px"><button class="btn quiet" id="aLeave">Leave or holiday</button><button class="btn quiet" id="aHours">Working hours</button></span></div>
+      <div class="bar" style="display:flex;gap:6px;margin-bottom:12px">${pill("day", "Day")}${pill("month", "Month")}</div>${body}`;
+    document.querySelectorAll("[data-av]").forEach((b) => b.onclick = () => { ATT.view = b.dataset.av; loadAtt(); });
+    if ($("aDay")) { $("aDay").onchange = () => { ATT.day = $("aDay").value || todayIso(); loadAtt(); };
+      $("aPrev").onclick = () => { ATT.day = shiftDay(ATT.day, -1); loadAtt(); }; $("aNext").onclick = () => { ATT.day = shiftDay(ATT.day, 1); loadAtt(); }; }
+    if ($("aPrevM")) { $("aPrevM").onclick = () => { ATT.month = shiftDay(D.month, -1).slice(0, 7) + "-01"; loadAtt(); };
+      $("aNextM").onclick = () => { ATT.month = shiftDay(D.month, 32).slice(0, 7) + "-01"; loadAtt(); };
+      $("aXls").onclick = () => {
+        const summary = D.staff.map((p) => ({ Name: p.name, Role: ROLE_LABEL[p.role] || p.role, "Working days": p.working_days, Present: p.present, Late: p.late, Absent: p.absent,
+          Leave: p.leave, "Half days": p.half_days, "No clock-out": p.no_out, Hours: Math.round(p.minutes / 6) / 10 }));
+        const daily = []; D.staff.forEach((p) => p.grid.forEach((g) => { if (["future", "not_tracked"].includes(g.status)) return;
+          daily.push({ Date: `${D.month.slice(0, 8)}${String(g.day).padStart(2, "0")}`, Name: p.name, Status: (ATT_ST[g.status] || [g.status])[0], In: g.in || "", Out: g.out || "", "Minutes late": g.late_min ?? "" }); }));
+        const file = xlsxFile([{ name: "Summary", rows: summary }, { name: "Daily", rows: daily }]);
+        const url = URL.createObjectURL(new Blob([file], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+        const a = document.createElement("a"); a.href = url; a.download = `Attendance ${D.label}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
+    }
+    document.querySelectorAll("[data-afix]").forEach((b) => b.onclick = () => { const p = D.staff.find((x) => x.staff_id === b.dataset.afix);
+      const t24 = (iso) => { if (!iso) return ""; const d = new Date(new Date(iso).getTime() + 5.5 * 3600e3); return d.toISOString().slice(11, 16); };
+      openSheet(`<h3>Fix ${esc(p.name)}, ${esc(D.label)}</h3><p>Leave both times empty to remove the day's record. The old times are kept in the audit log.</p>
+        <div class="two"><label>Time in<input type="time" id="fxIn" value="${t24(p.in_at)}"></label><label>Time out<input type="time" id="fxOut" value="${t24(p.out_at)}"></label></div>
+        <label>Reason<input id="fxNote" maxlength="300" placeholder="e.g. Forgot to clock out"></label>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`,
+        () => submit("desk_attendance_fix", { staff_id: p.staff_id, day: D.day, in: $("fxIn").value, out: $("fxOut").value, note: $("fxNote").value }, "Attendance fixed.")); });
+    $("aLeave").onclick = () => { const people = (ATT.hours || D.staff);
+      openSheet(`<h3>Leave or holiday</h3>
+        <label>For<select id="lvWho"><option value="">Everyone: clinic holiday</option>${people.map((p) => `<option value="${esc(p.staff_id)}">${esc(p.name)}</option>`).join("")}</select></label>
+        <label id="lvKindL">Kind<select id="lvKind"><option value="leave">Leave</option><option value="sick">Sick leave</option><option value="half_day">Half day</option></select></label>
+        <div class="two"><label>From<input type="date" id="lvFrom" value="${esc(ATT.day || todayIso())}"></label><label>To<input type="date" id="lvTo" value="${esc(ATT.day || todayIso())}"></label></div>
+        <label>Note (optional)<input id="lvNote" maxlength="200" placeholder="e.g. Diwali, family function"></label>
+        <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="lvRemove" style="width:20px;height:20px"> Remove leave or holiday on these days instead</label>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`,
+        () => submit("desk_leave", { staff_id: $("lvWho").value || null, kind: $("lvKind").value, from: $("lvFrom").value, to: $("lvTo").value, note: $("lvNote").value, remove: $("lvRemove").checked },
+          (r) => `${$("lvRemove") && $("lvRemove").checked ? "Removed" : "Saved"} for ${r.days} day${r.days === 1 ? "" : "s"}.`));
+      const sync = () => { $("lvKindL").hidden = !$("lvWho").value; }; $("lvWho").onchange = sync; sync(); };
+    $("aHours").onclick = async () => {
+      const H = ATT.hours || (await api("desk_attendance", { view: "day", day: todayIso() })).hours; ATT.hours = H;
+      const DAYS = [[1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"], [7, "Sun"]];
+      openSheet(`<h3>Working hours</h3><p>Used to mark someone late (after the start time plus the grace minutes) or absent on a working day. Leave the times empty if a person has no fixed hours.</p>
+        <label>Person<select id="whWho">${H.map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join("")}</select></label>
+        <div class="two"><label>Starts<input type="time" id="whS"></label><label>Ends<input type="time" id="whE"></label></div>
+        <label>Grace minutes<input type="number" id="whG" min="0" max="180" step="5"></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap" id="whDays">${DAYS.map(([n, l]) => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" value="${n}" style="width:20px;height:20px"> ${l}</label>`).join("")}</div>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`,
+        async () => { const p = H[+$("whWho").value], days = [...document.querySelectorAll("#whDays input:checked")].map((i) => Number(i.value));
+          await submit("desk_attendance_hours", { staff_id: p.staff_id, start: $("whS").value, end: $("whE").value, grace: $("whG").value, days }, `Hours saved for ${p.name}.`);
+          ATT.hours = null; });
+      const fill = () => { const p = H[+$("whWho").value]; $("whS").value = p.start || ""; $("whE").value = p.end || ""; $("whG").value = p.grace ?? 15;
+        document.querySelectorAll("#whDays input").forEach((i) => i.checked = (p.days || []).includes(Number(i.value))); };
+      $("whWho").onchange = fill; fill(); };
   }
   function drawWaitlist() {
     const E = data.waitlist.entries, open = E.filter((w) => ["waiting", "offered"].includes(w.status)), past = E.filter((w) => !["waiting", "offered"].includes(w.status));
@@ -1944,7 +2111,7 @@
 
 
   // ---------- Bills & refunds, Day-end, accountant export ----------
-  const ROLE_LABEL = { front_desk: "Front desk", counsellor: "Counsellor", accountant: "Accountant", admin: "Admin" };
+  const ROLE_LABEL = { front_desk: "Front desk", counsellor: "Counsellor", accountant: "Accountant", admin: "Admin", doctor: "Doctor" };
   const isAcct = () => !!(me && me.role === "accountant");
   const rs2 = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const BILL_ST = { unpaid: ["Not paid", "bad"], partially_paid: ["Part paid", "warn"], paid: ["Paid", "good"], refunded: ["Refunded", ""], cancelled: ["Cancelled", ""] };
@@ -2325,6 +2492,7 @@
       if (tab === "stock") { data.stock = await api("desk_stock"); drawStock(); }
       if (tab === "pharmacy") { data.ph = await api("desk_pharmacy"); drawPharmacy(); }
       if (tab === "tasks") await loadTasks(true);
+      if (tab === "attendance") await loadAtt();
       if (tab === "quotes" && !qEdit) { data.quotes = await api("desk_quotes"); drawQuotes(); } }
     catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); if (go) go.disabled = false; }
   }

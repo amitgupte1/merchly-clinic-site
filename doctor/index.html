@@ -346,7 +346,7 @@
 <div class="offline" id="offline" hidden>Not connected. The queue may be out of date.</div>
 <header>
   <div class="who"><h1 id="docName">Clinic Queue</h1><span class="room" id="room" hidden></span></div>
-  <div class="meta"><span id="today"></span><span id="clock"></span><button class="sound" id="soundBtn" aria-pressed="false">Sound off</button><button class="sound" id="pushBtn" aria-pressed="false" hidden>Phone alerts off</button><button class="sound" id="libBtn">Photo library</button><button class="sound" id="lockBtn">Sign out</button></div>
+  <div class="meta"><span id="today"></span><span id="clock"></span><button class="sound" id="soundBtn" aria-pressed="false">Sound off</button><button class="sound" id="pushBtn" aria-pressed="false" hidden>Phone alerts off</button><button class="sound" id="clkBtn" hidden>Clock in</button><button class="sound" id="libBtn">Photo library</button><button class="sound" id="lockBtn">Sign out</button></div>
 </header>
 <main>
   <section>
@@ -492,6 +492,7 @@
   const RECORD_API = "https://ywmujwgdqizmoszqvvlu.supabase.co/functions/v1/clinic-doctor";
   const RECORD_ACTIONS = ["doctor_quotes", "doctor_quote_save", "doctor_quote_send", "doctor_quote_cancel", "doctor_doc_pdf", "doctor_care", "doctor_rx_save", "doctor_rx_send", "doctor_procedure", "doctor_procedure_save", "doctor_charges_save", "doctor_schedule", "doctor_patient", "doctor_note_save", "doctor_photo_add", "doctor_photo_get", "doctor_photo_delete", "doctor_photo_share"];
   const POLL_MS = 5000;
+  let CLOCK = null;
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -582,7 +583,7 @@
   // ---- keep the screen awake while the app is open ----
   let wake = null;
   async function keepAwake() { try { if ("wakeLock" in navigator && document.visibilityState === "visible") wake = await navigator.wakeLock.request("screen"); } catch (_) {} }
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && SESSION) { keepAwake(); poll(); } });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && SESSION) { keepAwake(); poll(); clockStatus(); } });
 
   // ---- api ----
   // Every call goes to the doctor app's server function with this device's key and the PIN sign-in session.
@@ -600,7 +601,7 @@
   // ---- PIN sign-in and sign-out (no auto-lock: stays signed in until Sign out) ----
   let L = { doctors: [], shared: false, chosen: null, pin: "", confirm: null, error: "", note: "" }, signing = false, lastTouch = Date.now();
   function hideEverything() {
-    clearTimeout(pollTimer); pollTimer = null;
+    clearTimeout(pollTimer); pollTimer = null; CLOCK = null; if ($("clkBtn")) $("clkBtn").hidden = true;
     ["rec", "viewer", "sched", "sheet", "removeSheet", "lib", "ed", "fsheet", "pad", "inkview"].forEach((id) => { if ($(id)) $(id).hidden = true; });
     document.body.style.overflow = "";
     state = null; seenVisits = null;
@@ -672,7 +673,7 @@
       if (!r.ok || !j.ok) throw new Error(j?.error?.message || "Something went wrong");
       SESSION = j.result.session; try { localStorage.setItem("clinic_doctor_session", SESSION); } catch (_) {}
       L.pin = ""; $("lock").hidden = true; lastTouch = Date.now();
-      enableSound(); keepAwake(); poll(); loadAway(); refreshPush();
+      enableSound(); keepAwake(); poll(); loadAway(); refreshPush(); clockStatus();
     } catch (e) { L.pin = ""; L.error = e.message; drawLock(); }
     finally { signing = false; }
   }
@@ -682,6 +683,23 @@
   });
   ["pointerdown", "keydown", "touchstart"].forEach((ev) => document.addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true, capture: true }));
   $("lockBtn").onclick = () => lockNow(false, "");
+
+  // ---- attendance: clock in and out from this phone ----
+  function drawClockBtn() {
+    const b = $("clkBtn"); if (!CLOCK) { b.hidden = true; return; }
+    b.hidden = false; const isIn = CLOCK.status === "in";
+    b.textContent = isIn ? `In since ${CLOCK.in} · Clock out` : "Clock in"; b.setAttribute("aria-pressed", String(isIn));
+  }
+  async function clockStatus() { try { CLOCK = await api("doctor_clock", { action: "status" }); } catch (_) { CLOCK = null; } drawClockBtn(); }
+  $("clkBtn").onclick = async () => {
+    const out = CLOCK && CLOCK.status === "in";
+    if (out && !(await confirmSheet("Clock out?", `You clocked in at ${CLOCK.in}.`, "Clock out"))) return;
+    $("clkBtn").disabled = true;
+    try { CLOCK = await api("doctor_clock", { action: out ? "out" : "in" });
+      toast(out ? `Clocked out at ${CLOCK.out}.` : `Clocked in at ${CLOCK.in}.${CLOCK.late_min ? ` ${CLOCK.late_min} min after your start time.` : ""}`);
+    } catch (e) { if (e.message !== "auth") toast(e.message); await clockStatus(); }
+    $("clkBtn").disabled = false; drawClockBtn();
+  };
 
   // ---- ui helpers ----
   let toastTimer;
@@ -1979,7 +1997,7 @@
 
   $("gateBtn").onclick = () => { $("gate").hidden = true; enableSound(); keepAwake(); };
   // Start: already signed in on this device? Otherwise show the PIN screen.
-  if (SESSION) { gate("Clinic Queue", "Tap to start. This turns on the arrival sound and keeps the screen awake.", "Start"); poll(); refreshPush(); }
+  if (SESSION) { gate("Clinic Queue", "Tap to start. This turns on the arrival sound and keeps the screen awake.", "Start"); poll(); refreshPush(); clockStatus(); }
   else showLock("");
 })();
 </script>

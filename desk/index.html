@@ -943,10 +943,10 @@
     const open = items.filter((x) => x.status === "to_call").length;
     if ($("cCalls")) { $("cCalls").textContent = open; $("cCalls").hidden = !open || callsShow !== "open"; }
     const row = (x) => { const st = CLS[x.status] || [x.status, ""]; const lc = x.last_call;
-      return `<tr><td><strong>${esc(x.name)}</strong>${x.is_test ? ` <span class="tag">Test</span>` : ""}<div class="sub">${esc(x.phone || "No phone")} · ${esc(x.code || "")}</div>
+      return `<tr><td><strong>${esc(x.name)}</strong>${x.is_test ? ` <span class="tag">Test</span>` : ""}${x.from_paper ? ` <span class="tag">From paper form</span>` : ""}<div class="sub">${esc(x.phone || "No phone")}${x.code ? ` · ${esc(x.code)}` : x.from_paper ? " · Not saved as a patient yet" : ""}</div>
           ${x.calls_ok ? "" : `<div class="sub" style="color:var(--alert)">Hasn't agreed to phone calls</div>`}</td>
         <td><strong>${esc(x.advised)}</strong>${x.note ? `<div class="sub">For the caller: ${esc(x.note)}</div>` : ""}
-          ${x.quote ? `<div class="sub">Quotation ${esc(x.quote.number)} · ${rupees(x.quote.total)}</div>` : `<div class="sub">No quotation</div>`}</td>
+          ${x.advised_by_name ? `<div class="sub">Advised by ${esc(x.advised_by_name)}</div>` : ""}${x.quote ? `<div class="sub">Quotation ${esc(x.quote.number)} · ${rupees(x.quote.total)}</div>` : `<div class="sub">No quotation</div>`}</td>
         <td><span class="tag ${st[1]}">${esc(st[0])}</span>${x.call_back_on ? ` <span class="tag ${x.call_back_due ? "warn" : ""}">${x.call_back_due ? "Due for a call back" : "Call back " + esc(x.call_back_on)}</span>` : ""}${x.booked ? `<div class="sub" style="color:var(--ok)">Has an appointment: ${esc(x.booked)}</div>` : ""}
           ${lc ? `<div class="sub">${esc(CALL_STATE[lc.status] || lc.status)} ${esc(lc.when)}${lc.seconds ? ` · ${Math.round(lc.seconds / 60) || "<1"} min` : ""}</div>
             ${lc.summary ? `<div class="sub" style="color:var(--ink)">${esc(lc.summary)}</div>` : lc.status === "failed" && lc.error ? `<div class="sub">${esc(lc.error)}</div>` : ""}` : `<div class="sub">Not called yet</div>`}
@@ -982,35 +982,62 @@
           } catch (e) { showErr(e.message); go.disabled = false; } }); });
   }
   async function editCall(x) {
-    let who = x ? { patient_id: x.patient_id, name: x.name, phone: x.phone } : null, quotes = [];
+    let who = x ? { patient_id: x.patient_id, name: x.name, phone: x.phone } : null, quotes = [], paper = false;
+    const docs = data.calls.doctors || [];
     openSheet(`<h3>${x ? `Edit: ${esc(x.name)}` : "Add a patient to call"}</h3>
       <div id="clWho"></div>
       <label>Treatment the doctor advised<input type="text" id="clAdv" maxlength="200" value="${esc(x?.advised || "")}" placeholder="e.g. Chemical peel, course of 4"></label>
-      <label>Quotation (optional, used only if the patient asks the price)<select id="clQ"><option value="">No quotation</option></select></label>
+      <label>Advised by<select id="clDoc"><option value="">Their usual doctor</option>${docs.map((d) => `<option value="${esc(d.id)}" ${x?.advised_by === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>
+      <label id="clQBox">Quotation (optional, used only if the patient asks the price)<select id="clQ"><option value="">No quotation</option></select></label>
       <label>Note for the phone assistant (optional)<textarea id="clNote" maxlength="600" rows="3" placeholder="e.g. Was worried about downtime. Prefers Saturday mornings.">${esc(x?.note || "")}</textarea></label>
       <p class="sub" style="margin-top:-6px">The assistant can mention this note to the patient, so don't write anything they shouldn't hear.</p>
       <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">${x ? "Save" : "Add"}</button></div>`, null);
-    const loadQuotes = async () => { $("clQ").innerHTML = `<option value="">No quotation</option>`; if (!who) return;
+    const loadQuotes = async () => { $("clQ").innerHTML = `<option value="">No quotation</option>`; $("clQBox").hidden = paper || (x && x.from_paper); if (!who || !who.patient_id) return;
       try { quotes = (await api("desk_call_list_quotes", { patient_id: who.patient_id })).quotes;
         $("clQ").innerHTML = `<option value="">No quotation</option>` + quotes.map((q) => `<option value="${esc(q.id)}">${esc(q.number)} · ${esc(q.items || "")} · ${rupees(q.total)}</option>`).join("");
         if (x?.quote) $("clQ").value = x.quote.id; else if (quotes[0]) $("clQ").value = quotes[0].id;
       } catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); } };
-    const drawWho = () => { $("clWho").innerHTML = who
-        ? `<div class="chosen" style="margin-bottom:10px"><span><strong>${esc(who.name)}</strong> <span style="color:var(--muted)">${esc(who.phone || "")}</span></span>${x ? "" : `<button class="linkbtn" id="clChange" style="margin-left:auto">Change</button>`}</div>`
-        : `<label>Patient: search by name, phone or ID<input id="clFind" autocomplete="off" placeholder="e.g. Priya or 98200"></label><div class="pick" id="clPick" style="margin-bottom:10px"></div>`;
+    const drawWho = () => {
+      if (paper) {
+        $("clWho").innerHTML = `<div class="card" style="margin-bottom:12px;padding:12px 14px">
+          <p class="sub" style="margin:0 0 8px">Copy these from the patient's paper form. They're saved as a patient only once the call connects.</p>
+          <label>Full name<input id="ppName" maxlength="120" autocomplete="off" placeholder="As written on the form"></label>
+          <div class="two"><label>Mobile number<input id="ppPhone" inputmode="tel" maxlength="16" placeholder="10 digits"></label>
+            <label>Date of birth (optional)<input type="date" id="ppDob"></label></div>
+          <label>Language to start the call in<select id="ppLang"><option value="en">English</option><option value="hi">Hindi</option><option value="mr">Marathi</option></select></label>
+          <label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="ppOk" style="margin-top:4px"> The form says they agree to the clinic keeping their details and calling them.</label>
+          <button class="linkbtn" id="clBack">Search registered patients instead</button></div>`;
+        $("clBack").onclick = () => { paper = false; drawWho(); loadQuotes(); };
+        $("ppName").focus(); return;
+      }
+      $("clWho").innerHTML = who
+        ? `<div class="chosen" style="margin-bottom:10px"><span><strong>${esc(who.name)}</strong> <span style="color:var(--muted)">${esc(who.phone || "")}</span>${x && x.from_paper ? ` <span class="tag">From paper form</span>` : ""}</span>${x ? "" : `<button class="linkbtn" id="clChange" style="margin-left:auto">Change</button>`}</div>`
+        : `<label>Patient: search by name, phone or ID<input id="clFind" autocomplete="off" placeholder="e.g. Priya or 98200"></label><div class="pick" id="clPick" style="margin-bottom:6px"></div>
+           <p style="margin:0 0 12px"><button class="linkbtn" id="clPaper">Not registered yet? Add from their paper form</button></p>`;
+      if ($("clPaper")) $("clPaper").onclick = () => { paper = true; who = null; drawWho(); loadQuotes(); };
       if ($("clChange")) $("clChange").onclick = () => { who = null; drawWho(); loadQuotes(); };
       if ($("clFind")) { let tm; $("clFind").oninput = () => { clearTimeout(tm); const v = $("clFind").value.trim(); tm = setTimeout(async () => {
         if (v.length < 2) { $("clPick").innerHTML = ""; return; }
         try { const r = await api("desk_patients", { q: v }); if (!$("clPick")) return;
-          $("clPick").innerHTML = r.patients.length ? r.patients.map((p, i) => `<button data-cp="${i}"><strong>${esc(p.name)}</strong> <span class="sub">${esc(p.phone)} · ${esc(p.code || "")}</span></button>`).join("") : `<p style="color:var(--muted);margin:4px 0">No patient found. Register them at the kiosk or when they call.</p>`;
+          $("clPick").innerHTML = r.patients.length ? r.patients.map((p, i) => `<button data-cp="${i}"><strong>${esc(p.name)}</strong> <span class="sub">${esc(p.phone)} · ${esc(p.code || "")}</span></button>`).join("") : `<p style="color:var(--muted);margin:4px 0">No patient found. Add them from their paper form below.</p>`;
           $("clPick").querySelectorAll("[data-cp]").forEach((b) => b.onclick = () => { who = r.patients[+b.dataset.cp]; drawWho(); loadQuotes(); });
         } catch (er) { if (!["locked", "device"].includes(er.message)) showErr(er.message); } }, 250); }; $("clFind").focus(); } };
     drawWho(); loadQuotes();
     $("fGo").onclick = () => {
-      if (!who) return showErr("Choose the patient.");
       if ($("clAdv").value.trim().length < 2) return showErr("Write the treatment the doctor advised.");
-      const args = { advised: $("clAdv").value, note: $("clNote").value, quotation_id: $("clQ").value };
-      submit("desk_call_list_save", x ? { id: x.id, ...args } : { patient_id: who.patient_id, ...args }, x ? "Saved." : `${who.name} is on the list to call.`);
+      const args = { advised: $("clAdv").value, note: $("clNote").value, advised_by: $("clDoc").value };
+      if (!paper || x) args.quotation_id = $("clQ").value;
+      if (x) return submit("desk_call_list_save", { id: x.id, ...args }, "Saved.");
+      if (paper) {
+        const name = $("ppName").value.trim(), phone = $("ppPhone").value.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+        if (name.length < 2) return showErr("Write the patient's full name from the form.");
+        if (!/^[6-9]\d{9}$/.test(phone)) return showErr("Write a 10-digit mobile number.");
+        if (!$("ppOk").checked) return showErr("Only add people whose form says they agree to be called.");
+        return submit("desk_call_list_save", { ...args, paper: { name, phone, dob: $("ppDob").value, language: $("ppLang").value, consent: true } },
+          (r) => r.from_paper ? `${name} is on the list. They'll be saved as a patient when the call connects.` : `${name} is already a patient, so their record is used.`);
+      }
+      if (!who) return showErr("Choose the patient, or add them from their paper form.");
+      submit("desk_call_list_save", { patient_id: who.patient_id, ...args }, `${who.name} is on the list to call.`);
     };
   }
 

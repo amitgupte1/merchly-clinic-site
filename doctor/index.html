@@ -299,13 +299,44 @@
   .inkview { position: fixed; inset: 0; z-index: 37; background: rgba(13,19,18,.92); display: grid; grid-template-rows: auto 1fr; }
   .inkview .vtop { display: flex; padding: 10px 16px; }
   .inkview img { max-width: calc(100% - 24px); max-height: calc(100% - 24px); margin: auto; background: #fff; border-radius: 10px; align-self: center; justify-self: center; }
+  /* forms in a sheet, plans, labs, photo library and editor */
+  .fsheet .sheet { max-width: 620px; max-height: calc(100vh - 40px); overflow-y: auto; }
+  .fsheet label { display: grid; gap: 4px; font-size: 15px; color: var(--muted); margin-bottom: 10px; }
+  .fsheet input, .fsheet select, .fsheet textarea { font: inherit; font-size: 17px; color: var(--ink); border: 2px solid var(--line); border-radius: 10px; padding: 9px 12px; width: 100%; }
+  .fsheet .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .fsheet .err { color: var(--alert); margin-top: 8px; }
+  .tpl-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+  .tpl-bar select { font: inherit; font-size: 16px; border: 2px solid var(--line); border-radius: 10px; padding: 8px 10px; max-width: 100%; }
+  .chipline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 12px; font-size: 15px; color: var(--muted); }
+  .chipline .chip { min-height: 38px; padding: 4px 12px; }
+  .plan-step { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .plan-step:last-child { border-bottom: 0; }
+  .plan-bar { flex: 0 0 120px; height: 8px; border-radius: 99px; background: #E7ECEA; overflow: hidden; }
+  .plan-bar span { display: block; height: 100%; background: var(--malachite); }
+  .lib { position: fixed; inset: 0; z-index: 34; background: var(--porcelain); display: grid; grid-template-rows: auto auto 1fr; }
+  .lib .ltop { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--malachite); color: #fff; }
+  .lib .lfil { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--line); align-items: center; }
+  .lib .lfil input, .lib .lfil select { font: inherit; font-size: 16px; border: 2px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  .lib .lgrid { overflow-y: auto; padding: 14px 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; align-content: start; }
+  .lib .lcard { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; text-align: left; padding: 0; font: inherit; cursor: pointer; }
+  .lib .lcard img { width: 100%; aspect-ratio: 3/4; object-fit: cover; display: block; background: #E7ECEA; }
+  .lib .lcard div { padding: 6px 8px; font-size: 13px; line-height: 1.3; }
+  .ed { position: fixed; inset: 0; z-index: 37; background: #0D1312; color: #fff; display: grid; grid-template-rows: auto auto 1fr auto; }
+  .ed .etop, .ed .etools, .ed .ebot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; }
+  .ed .etools { background: #18211F; }
+  .ed .etools label { display: flex; gap: 6px; align-items: center; font-size: 14px; color: #CFE3DF; }
+  .ed .tool { min-height: 42px; border: 1px solid rgba(255,255,255,.3); background: transparent; color: #fff; border-radius: 10px; padding: 4px 12px; font-size: 15px; }
+  .ed .tool[aria-pressed="true"] { background: #fff; color: var(--malachite); }
+  .ed .estage { position: relative; overflow: hidden; display: grid; place-items: center; touch-action: none; }
+  .ed canvas { max-width: calc(100% - 24px); max-height: calc(100% - 24px); background: #222; }
+  .ed .sel { position: absolute; border: 2px dashed #fff; background: rgba(255,255,255,.12); pointer-events: none; }
 </style>
 </head>
 <body>
 <div class="offline" id="offline" hidden>Not connected. The queue may be out of date.</div>
 <header>
   <div class="who"><h1 id="docName">Clinic Queue</h1><span class="room" id="room" hidden></span></div>
-  <div class="meta"><span id="today"></span><span id="clock"></span><button class="sound" id="soundBtn" aria-pressed="false">Sound off</button><button class="sound" id="pushBtn" aria-pressed="false" hidden>Phone alerts off</button><button class="sound" id="lockBtn">Sign out</button></div>
+  <div class="meta"><span id="today"></span><span id="clock"></span><button class="sound" id="soundBtn" aria-pressed="false">Sound off</button><button class="sound" id="pushBtn" aria-pressed="false" hidden>Phone alerts off</button><button class="sound" id="libBtn">Photo library</button><button class="sound" id="lockBtn">Sign out</button></div>
 </header>
 <main>
   <section>
@@ -392,6 +423,30 @@
 <div class="inkview" id="inkview" hidden role="dialog" aria-modal="true" aria-label="Handwritten note">
   <div class="vtop"><button class="back" id="inkviewClose">‹ Back</button></div>
   <img id="inkviewImg" alt="Handwritten note">
+</div>
+<div class="sheet-bg fsheet" id="fsheet" hidden><div class="sheet" role="dialog" aria-modal="true" id="fsheetBox"></div></div>
+<input type="file" id="labFile" accept="application/pdf,image/jpeg,image/png" hidden>
+<div class="lib" id="lib" hidden role="dialog" aria-modal="true" aria-label="Photo library">
+  <div class="ltop"><button class="back" id="libClose">‹ Back</button><strong style="font-size:18px">Photo library</strong><span class="sub" id="libCount" style="color:#CFE3DF"></span></div>
+  <div class="lfil"><input id="libQ" placeholder="Patient, ID or note" style="min-width:200px"><select id="libSvc"><option value="">All treatments</option></select>
+    <select id="libArea"><option value="">All areas</option></select>
+    <label style="display:flex;gap:6px;align-items:center;font-size:15px"><input type="checkbox" id="libMkt" style="width:20px;height:20px"> Only patients who allow marketing use</label></div>
+  <div class="lgrid" id="libGrid"></div>
+</div>
+<div class="ed" id="ed" hidden role="dialog" aria-modal="true" aria-label="Edit photo">
+  <div class="etop"><button class="back" id="edClose">‹ Back</button><strong id="edTitle"></strong><span class="spacer" style="flex:1"></span><span id="edInfo" style="color:#CFE3DF;font-size:14px"></span></div>
+  <div class="etools">
+    <button class="tool" id="edRot">Rotate</button>
+    <button class="tool" data-edm="crop" aria-pressed="false">Crop</button>
+    <button class="tool" data-edm="hide" aria-pressed="false">Hide eyes (bar)</button>
+    <button class="tool" data-edm="blur" aria-pressed="false">Blur an area</button>
+    <label>Brightness<input type="range" id="edBr" min="60" max="160" value="100"></label>
+    <label>Contrast<input type="range" id="edCo" min="60" max="160" value="100"></label>
+    <button class="tool" id="edUndo">Undo</button><button class="tool" id="edReset">Start again</button>
+  </div>
+  <div class="estage" id="edStage"><canvas id="edCan"></canvas><div class="sel" id="edSel" hidden></div></div>
+  <div class="ebot"><span id="edHint" style="color:#CFE3DF;font-size:14px;flex:1">Choose a tool, then drag across the photo.</span>
+    <button class="tool" id="edDown">Download</button><button class="btn" id="edSave">Save as a new photo in the record</button></div>
 </div>
 <div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Photo">
   <div class="vtop"><button class="back" id="viewerClose">‹ Back</button><span class="spacer"></span><button class="linkbtn" id="viewerRemove">Remove photo</button></div>
@@ -531,7 +586,7 @@
   let L = { doctors: [], shared: false, chosen: null, pin: "", confirm: null, error: "", note: "" }, signing = false, lastTouch = Date.now();
   function hideEverything() {
     clearTimeout(pollTimer); pollTimer = null;
-    ["rec", "viewer", "sched", "sheet", "removeSheet"].forEach((id) => { if ($(id)) $(id).hidden = true; });
+    ["rec", "viewer", "sched", "sheet", "removeSheet", "lib", "ed", "fsheet", "pad", "inkview"].forEach((id) => { if ($(id)) $(id).hidden = true; });
     document.body.style.overflow = "";
     state = null; seenVisits = null;
   }
@@ -860,6 +915,21 @@
       ${p.desk_notes ? `<div class="card"><h3>Front desk notes</h3><div style="white-space:pre-wrap">${esc(p.desk_notes)}</div></div>` : ""}
       ${rec.notes.length ? `<div class="card"><h3>Latest note</h3><div class="note" style="padding:0"><div class="body">${esc(rec.notes[0].body)}</div>
         <div class="by">${esc(rec.notes[0].author)} · ${esc(rec.notes[0].written)}</div></div></div>` : ""}
+      <div class="card"><div class="bar" style="margin:0 0 6px"><h3 style="margin:0">Treatment plan</h3><span class="spacer"></span>
+          <button class="btn quiet" id="planNew">${(rec.plans || []).length ? "New plan" : "Make a plan"}</button></div>
+        ${(rec.plans || []).length ? rec.plans.map((pl) => `<div style="margin-top:10px"><div class="bar" style="margin:0"><strong>${esc(pl.title)}</strong>
+            ${pl.status !== "active" ? `<span class="sub">${pl.status === "done" ? "Completed" : "Stopped"}</span>` : ""}<span class="spacer"></span><button class="linkbtn" data-plan="${esc(pl.plan_id)}">Update</button></div>
+            ${pl.goals ? `<div class="sub" style="margin:2px 0 6px">${esc(pl.goals)}</div>` : ""}
+            ${pl.steps.map((st) => { const t = Number(st.sessions || 1), d = Math.min(t, Number(st.done || 0));
+              return `<div class="plan-step"><span style="flex:1">${esc(st.name)}${st.every_weeks ? ` <span class="sub">· every ${esc(st.every_weeks)} weeks</span>` : ""}${st.notes ? `<br><span class="sub">${esc(st.notes)}</span>` : ""}</span>
+                <span class="plan-bar" aria-hidden="true"><span style="width:${Math.round(d / t * 100)}%"></span></span><span class="sub" style="min-width:76px;text-align:right">${d} of ${t} done</span></div>`; }).join("")}
+            <div class="sub" style="margin-top:4px">${esc(pl.doctor || "")} · updated ${esc(pl.updated)}</div></div>`).join("")
+          : `<span class="sub" style="color:var(--muted)">No plan yet. A plan lists the treatments and sessions you advise, and tracks how many are done.</span>`}
+        <div class="bar" style="margin:12px 0 0"><span class="spacer"></span><button class="btn quiet" id="sumPdf">Progress summary (PDF)</button></div></div>
+      <div class="card"><div class="bar" style="margin:0 0 6px"><h3 style="margin:0">Lab reports</h3><span class="spacer"></span><button class="btn quiet" id="labAdd">Add a report</button></div>
+        ${(rec.labs || []).length ? `<ul class="plain">${rec.labs.map((l) => `<li><span><button class="linkbtn" data-lab="${esc(l.lab_id)}" style="padding:0">${esc(l.title)}</button><br>
+            <span class="sub">${l.mime === "application/pdf" ? "PDF" : "Photo"}${l.by ? ` · added by ${esc(l.by)}` : ""}</span></span><span class="sub">${esc(l.date)}</span></li>`).join("")}</ul>`
+          : `<span class="sub" style="color:var(--muted)">None yet. Add a PDF from the lab or a photo of the paper report.</span>`}</div>
       <div class="card"><h3>Signed forms</h3>${rec.forms.length ? `<ul class="plain">${rec.forms.map((f) => `<li><span>${esc(f.title)}</span><span class="sub">${esc(f.signed_on)}</span></li>`).join("")}</ul>`
         : `<span class="sub" style="color:var(--muted)">None yet.</span>`}</div>`;
   }
@@ -927,6 +997,11 @@
     const opts = (list) => list.map((v) => `<option value="${esc(v)}">`).join("");
     return `<datalist id="medNames">${opts(care.medicine_names)}</datalist><datalist id="howList">${opts(HOW_OFTEN)}</datalist><datalist id="whenList">${opts(WHEN)}</datalist>
       <div class="card"><h3>New prescription${rec.today ? " for today's visit" : ""}</h3>
+        <div class="tpl-bar">${(care.rx_templates || []).length ? `<select id="tplPick" aria-label="Use a template"><option value="">Use a template…</option>${care.rx_templates.map((t) =>
+            `<option value="${esc(t.template_id)}">${esc(t.name)}${t.mine ? "" : ` (${esc(t.by || "shared")})`}</option>`).join("")}</select>` : `<span class="sub">Save a prescription you write often as a template, then use it in one tap.</span>`}
+          ${care.prescriptions.length ? `<button class="btn quiet" id="rxLast">Repeat the last prescription</button>` : ""}
+          ${(care.rx_templates || []).some((t) => t.mine) ? `<button class="linkbtn" id="tplManage">Your templates</button>` : ""}</div>
+        ${(care.for_service || []).length ? `<div class="chipline">Often used for this treatment: ${care.for_service.map((m) => `<button class="chip" data-fsadd="${esc(m)}">+ ${esc(m)}</button>`).join("")}</div>` : ""}
         <div class="rx-rows">${rxDraft.items.map((m, i) => `<div class="rx-row" data-i="${i}">
           <label class="rx-med">Medicine<input list="medNames" data-f="medicine" value="${esc(m.medicine)}" placeholder="Name of the medicine or product" autocomplete="off"></label>
           <label>Strength<input data-f="strength" value="${esc(m.strength)}" placeholder="e.g. 15%, 500 mg"></label>
@@ -938,7 +1013,7 @@
         </div>`).join("")}</div>
         <button class="btn quiet" id="rxAdd" style="margin-top:6px">Add another medicine</button>
         <label style="display:block;margin-top:14px;color:var(--muted);font-size:15px">Advice (optional)<textarea id="rxAdvice" maxlength="2000" placeholder="e.g. Avoid sun and heat for a week. Review in 4 weeks.">${esc(rxDraft.advice)}</textarea></label>
-        <div class="bar" style="margin:10px 0 0"><span class="spacer"></span><button class="btn quiet" id="rxSave">Save only</button><button class="btn" id="rxSaveSend">Save and send on WhatsApp</button></div></div>
+        <div class="bar" style="margin:10px 0 0"><button class="linkbtn" id="tplSave">Save as a template</button><span class="spacer"></span><button class="btn quiet" id="rxSave">Save only</button><button class="btn" id="rxSaveSend">Save and send on WhatsApp</button></div></div>
       <div class="card"><h3>Prescriptions</h3>${care.prescriptions.length ? care.prescriptions.map((r) => `<div class="note">
           <ul class="rx-list">${r.items.map((m) => `<li><strong>${esc(m.medicine)}</strong>${m.strength ? " " + esc(m.strength) : ""}
             <span class="sub">${esc([m.how, m.when && m.when !== "—" ? m.when : null, m.days ? "for " + m.days : null].filter(Boolean).join(" · "))}${m.notes ? ` — ${esc(m.notes)}` : ""}</span></li>`).join("")}</ul>
@@ -1246,6 +1321,36 @@
         catch (e) { if (e.message !== "auth") toast(e.message); b.disabled = false; }
       });
       document.querySelectorAll("[data-print]").forEach((b) => b.onclick = () => printRx(care.prescriptions.find((r) => r.rx_id === b.dataset.print)));
+      // Picking a medicine fills in how this doctor usually writes it (only the empty boxes).
+      document.querySelectorAll('.rx-row [data-f="medicine"]').forEach((inp) => inp.onchange = () => {
+        const m = rxDraft.items[+inp.closest(".rx-row").dataset.i], u = (care.usual || {})[inp.value.trim().toLowerCase()];
+        m.medicine = inp.value; if (!u) return;
+        let filled = false; ["strength", "how", "when", "days", "notes"].forEach((k) => { if (!m[k] && u[k]) { m[k] = u[k]; filled = true; } });
+        if (filled) { drawRecord(); toast("Filled in the way you usually write it. Change anything that's different."); }
+      });
+      const isBlank = () => rxDraft.items.every((m) => !m.medicine.trim());
+      const addItems = (items) => { readRx(); const list = items.map((m) => ({ ...blankMed(), ...m })); rxDraft.items = isBlank() ? list : [...rxDraft.items.filter((m) => m.medicine.trim()), ...list]; };
+      if ($("tplPick")) $("tplPick").onchange = () => { const t = care.rx_templates.find((x) => x.template_id === $("tplPick").value); if (!t) return;
+        addItems(t.items); if (t.advice && !rxDraft.advice) rxDraft.advice = t.advice; drawRecord(); api("doctor_rx_template_used", { template_id: t.template_id }).catch(() => {});
+        toast(`"${t.name}" added. Check it, then save.`); };
+      if ($("rxLast")) $("rxLast").onclick = () => { const r = care.prescriptions[0]; addItems(r.items); if (r.advice && !rxDraft.advice) rxDraft.advice = r.advice; drawRecord(); toast("Last prescription copied. Check it, then save."); };
+      document.querySelectorAll("[data-fsadd]").forEach((b) => b.onclick = () => { const n = b.dataset.fsadd; addItems([{ medicine: n, ...((care.usual || {})[n.toLowerCase()] || {}) }]); drawRecord(); });
+      if ($("tplSave")) $("tplSave").onclick = async () => {
+        readRx(); const items = rxDraft.items.filter((m) => m.medicine.trim());
+        if (!items.length) return toast("Write the medicines first, then save them as a template.");
+        const ok = await formSheet("Save as a template", `<label>Name<input id="tplName" maxlength="80" placeholder="e.g. Acne, moderate"></label>
+          <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="tplShared" style="width:22px;height:22px"> Let the other doctors use it too</label>
+          <p class="sub" style="margin:0">${items.length} medicine${items.length === 1 ? "" : "s"}${rxDraft.advice ? " and the advice" : ""} will be saved.</p>`, "Save template",
+          () => api("doctor_rx_template_save", { name: $("tplName").value, items, advice: rxDraft.advice, shared: $("tplShared").checked }));
+        if (ok) { toast(`Template "${ok.name}" saved.`); await reloadCare(false); }
+      };
+      if ($("tplManage")) $("tplManage").onclick = async () => {
+        const mine = care.rx_templates.filter((t) => t.mine);
+        await formSheet("Your templates", mine.map((t) => `<div class="plan-step"><span style="flex:1"><strong>${esc(t.name)}</strong>${t.shared ? ` <span class="sub">shared</span>` : ""}<br><span class="sub">${esc(t.items.map((m) => m.medicine).join(", "))}</span></span>
+          <button class="linkbtn" data-tdel="${esc(t.template_id)}">Remove</button></div>`).join(""), null, null, (box) => {
+          box.querySelectorAll("[data-tdel]").forEach((b) => b.onclick = async () => { b.disabled = true;
+            try { await api("doctor_rx_template_delete", { template_id: b.dataset.tdel }); b.closest(".plan-step").remove(); await reloadCare(false); } catch (e) { toast(e.message); b.disabled = false; } }); });
+      };
       document.querySelectorAll("[data-repeat]").forEach((b) => b.onclick = () => { const r = care.prescriptions.find((x) => x.rx_id === b.dataset.repeat);
         rxDraft = { items: r.items.map((m) => ({ ...blankMed(), ...m })), advice: r.advice || "" }; drawRecord(); $("rec").scrollTop = 0; toast("Copied into a new prescription. Check it, then save."); });
     }
@@ -1271,6 +1376,19 @@
 
   function bindRecord() {
     bindCare();
+    if ($("planNew")) $("planNew").onclick = () => planSheet(null);
+    document.querySelectorAll("[data-plan]").forEach((b) => b.onclick = () => planSheet(rec.plans.find((x) => x.plan_id === b.dataset.plan)));
+    if ($("sumPdf")) $("sumPdf").onclick = async () => {
+      const w = window.open("", "_blank");
+      try { const r = await api("doctor_summary_pdf", { ...recRef }); if (w) w.location = r.url; else location.href = r.url; }
+      catch (e) { if (w) w.close(); if (e.message !== "auth") toast(e.message); }
+    };
+    if ($("labAdd")) $("labAdd").onclick = () => { $("labFile").value = ""; $("labFile").click(); };
+    document.querySelectorAll("[data-lab]").forEach((b) => b.onclick = async () => {
+      const w = window.open("", "_blank");
+      try { const r = await api("doctor_lab_get", { lab_id: b.dataset.lab }); if (w) w.location = r.url; else location.href = r.url; }
+      catch (e) { if (w) w.close(); if (e.message !== "auth") toast(e.message); }
+    });
     bindProcedure();
     if ($("shootBtn")) $("shootBtn").onclick = () => { $("camera").value = ""; $("camera").click(); };
     if ($("pickBtn")) $("pickBtn").onclick = () => { $("gallery").value = ""; $("gallery").click(); };
@@ -1557,9 +1675,167 @@
     } catch (e) { toast(e.message === "auth" ? "This device isn't set up correctly." : e.message); }
     finally { PAD.busy = false; $("padSave").textContent = "Save to notes"; padButtons(); }
   };
+
+  // ---- a sheet with a small form; resolves with the action's result, or null if cancelled ----
+  function formSheet(title, html, yes, action, bind) {
+    return new Promise((res) => {
+      $("fsheetBox").innerHTML = `<h3>${esc(title)}</h3>${html}<div class="err" id="fsErr" hidden></div>
+        <div class="acts">${yes ? `<button class="btn quiet" id="fsNo">Cancel</button><button class="btn" id="fsYes">${esc(yes)}</button>` : `<span></span><button class="btn quiet" id="fsNo">Close</button>`}</div>`;
+      $("fsheet").hidden = false;
+      const done = (v) => { $("fsheet").hidden = true; $("fsheetBox").innerHTML = ""; res(v); };
+      $("fsNo").onclick = () => done(null);
+      $("fsheet").onclick = (e) => { if (e.target === $("fsheet")) done(null); };
+      if (bind) bind($("fsheetBox"));
+      if ($("fsYes")) $("fsYes").onclick = async () => {
+        $("fsYes").disabled = true;
+        try { done(await action()); } catch (e) { if (e.message !== "auth") { $("fsErr").textContent = e.message; $("fsErr").hidden = false; } if ($("fsYes")) $("fsYes").disabled = false; }
+      };
+      const f = $("fsheetBox").querySelector("input:not([type=checkbox]), textarea"); if (f) f.focus();
+    });
+  }
+
+  // ---- treatment plan ----
+  async function planSheet(pl) {
+    const steps = pl ? pl.steps.map((x) => ({ ...x })) : [{ name: "", sessions: 1, every_weeks: "", done: 0 }];
+    const names = [...new Set((care && care.treatments ? care.treatments.map((t) => t.name) : []))];
+    const rows = () => steps.map((st, i) => `<div style="display:grid;grid-template-columns:1fr 70px 80px 70px auto;gap:6px;align-items:end;margin-bottom:6px">
+        <label style="margin:0">${i ? "" : "Treatment or step"}<input list="planNames" data-ps="name" data-i="${i}" value="${esc(st.name)}"></label>
+        <label style="margin:0">${i ? "" : "Sessions"}<input type="number" min="1" max="50" data-ps="sessions" data-i="${i}" value="${esc(st.sessions)}"></label>
+        <label style="margin:0">${i ? "" : "Every (weeks)"}<input type="number" min="0" step="0.5" data-ps="every_weeks" data-i="${i}" value="${esc(st.every_weeks ?? "")}"></label>
+        <label style="margin:0">${i ? "" : "Done"}<input type="number" min="0" data-ps="done" data-i="${i}" value="${esc(st.done || 0)}"></label>
+        <button class="linkbtn" data-pdel="${i}" ${steps.length < 2 ? "hidden" : ""}>Remove</button></div>`).join("");
+    const r = await formSheet(pl ? "Update the plan" : "Make a treatment plan", `<datalist id="planNames">${names.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
+      <label>Title<input id="plTitle" maxlength="120" value="${esc(pl ? pl.title : "")}" placeholder="e.g. Acne scars, 6 months"></label>
+      <label>Goal (optional)<input id="plGoals" maxlength="1000" value="${esc(pl ? pl.goals || "" : "")}" placeholder="e.g. Smoother skin on both cheeks"></label>
+      <div id="plRows">${rows()}</div><button class="btn quiet" id="plAdd" type="button">Add a step</button>
+      ${pl ? `<label style="margin-top:10px">Status<select id="plStatus"><option value="active" ${pl.status === "active" ? "selected" : ""}>In progress</option><option value="done" ${pl.status === "done" ? "selected" : ""}>Completed</option><option value="stopped" ${pl.status === "stopped" ? "selected" : ""}>Stopped</option></select></label>` : ""}`,
+      "Save plan", () => api("doctor_plan_save", { ...recRef, plan_id: pl ? pl.plan_id : "", title: $("plTitle").value, goals: $("plGoals").value, steps, status: pl ? $("plStatus").value : "active" }),
+      (box) => { const bindRows = () => { box.querySelectorAll("[data-ps]").forEach((inp) => inp.oninput = () => { steps[+inp.dataset.i][inp.dataset.ps] = inp.value; });
+          box.querySelectorAll("[data-pdel]").forEach((b) => b.onclick = () => { steps.splice(+b.dataset.pdel, 1); $("plRows").innerHTML = rows(); bindRows(); }); };
+        bindRows(); $("plAdd").onclick = () => { steps.push({ name: "", sessions: 1, every_weeks: "", done: 0 }); $("plRows").innerHTML = rows(); bindRows(); }; });
+    if (r) { toast("Plan saved."); await reloadRecord(); }
+  }
+
+  // ---- lab reports: a PDF, or a photo of the paper report (shrunk on the tablet first) ----
+  $("labFile").onchange = async (e) => {
+    const file = e.target.files && e.target.files[0]; if (!file) return;
+    let data;
+    try {
+      if (file.type === "application/pdf") {
+        if (file.size > 8 * 1024 * 1024) return toast("That PDF is too large (8 MB at most).");
+        data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
+      } else { const img = await loadImage(file); data = toJpeg(img, 2400, 0.85); }
+    } catch (err) { return toast(err.message || "Couldn't open that file"); }
+    const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+    const r = await formSheet("Add a lab report", `<p class="sub" style="margin:0 0 10px">${esc(file.name)}</p>
+      <label>What is it?<input id="labTitle" maxlength="120" placeholder="e.g. Blood test: CBC, thyroid, vitamin D"></label>
+      <label>Report date<input type="date" id="labDate" value="${today}" max="${today}"></label>`, "Save report",
+      () => api("doctor_lab_add", { ...recRef, title: $("labTitle").value, report_date: $("labDate").value, file: data }));
+    if (r) { toast("Lab report saved to the record."); await reloadRecord(); }
+  };
+
+  // ---- photo library across patients, with a simple editor ----
+  const LIB = { q: "", service: "", area: "", mkt: false, data: null, t: null };
+  async function loadLib() {
+    $("libGrid").innerHTML = `<div class="loading">Loading…</div>`;
+    try { LIB.data = await api("doctor_photo_library", { q: LIB.q, service: LIB.service, area: LIB.area, marketing_only: LIB.mkt }); drawLib(); }
+    catch (e) { if (e.message !== "auth") $("libGrid").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  }
+  function drawLib() {
+    const D = LIB.data, keep = (sel, list, v, all) => { sel.innerHTML = `<option value="">${all}</option>` + list.map((x) => `<option ${x === v ? "selected" : ""}>${esc(x)}</option>`).join(""); };
+    keep($("libSvc"), D.services, LIB.service, "All treatments"); keep($("libArea"), D.areas, LIB.area, "All areas");
+    $("libCount").textContent = `${D.photos.length}${D.photos.length === 120 ? "+" : ""} photo${D.photos.length === 1 ? "" : "s"}`;
+    $("libGrid").innerHTML = D.photos.length ? D.photos.map((ph, i) => `<button class="lcard" data-li="${i}">${ph.thumbnail_url ? `<img src="${esc(ph.thumbnail_url)}" alt="" loading="lazy">` : "<img alt=''>"}
+        <div><strong>${esc(ph.patient)}</strong>${ph.is_test ? " (test)" : ""}<br><span class="sub">${esc([ph.service, ph.area, ph.angle].filter(Boolean).join(" · "))}</span><br>
+        <span class="sub">${esc(ph.taken)}${ph.marketing_ok ? " · OK for marketing" : ""}</span></div></button>`).join("")
+      : `<div class="empty-note">No photos match.</div>`;
+    document.querySelectorAll("[data-li]").forEach((b) => b.onclick = () => openEditor(D.photos[+b.dataset.li]));
+  }
+  $("libBtn").onclick = () => { $("lib").hidden = false; document.body.style.overflow = "hidden"; loadLib(); };
+  $("libClose").onclick = () => { $("lib").hidden = true; document.body.style.overflow = ""; };
+  $("libQ").oninput = () => { clearTimeout(LIB.t); LIB.t = setTimeout(() => { LIB.q = $("libQ").value.trim(); loadLib(); }, 350); };
+  $("libSvc").onchange = () => { LIB.service = $("libSvc").value; loadLib(); };
+  $("libArea").onchange = () => { LIB.area = $("libArea").value; loadLib(); };
+  $("libMkt").onchange = () => { LIB.mkt = $("libMkt").checked; loadLib(); };
+
+  // Editor: the photo is kept as an image plus a list of steps (rotate, crop, hide, blur, light), redrawn each time.
+  const ED = { ph: null, img: null, steps: [], mode: "", br: 100, co: 100, drag: null };
+  async function openEditor(ph) {
+    ED.ph = ph; ED.steps = []; ED.mode = ""; ED.br = 100; ED.co = 100; $("edBr").value = 100; $("edCo").value = 100;
+    $("ed").hidden = false; $("edTitle").textContent = ph.patient; $("edInfo").textContent = [ph.service, ph.area, ph.taken].filter(Boolean).join(" · ");
+    document.querySelectorAll("[data-edm]").forEach((b) => b.setAttribute("aria-pressed", "false"));
+    $("edDown").disabled = !ph.marketing_ok; $("edDown").title = ph.marketing_ok ? "" : "This patient hasn't agreed to marketing use";
+    $("edHint").textContent = ph.marketing_ok ? "Choose a tool, then drag across the photo." : "This patient hasn't agreed to marketing use, so the photo can't be downloaded. You can still save an edited copy in their record.";
+    const c = $("edCan"); c.width = 10; c.height = 10;
+    try {
+      const r = await api("doctor_photo_get", { photo_id: ph.photo_id });
+      ED.img = await new Promise((ok, no) => { const im = new Image(); im.crossOrigin = "anonymous"; im.onload = () => ok(im); im.onerror = () => no(new Error("Couldn't open the photo")); im.src = r.url; });
+      edDraw();
+    } catch (e) { toast(e.message); $("ed").hidden = true; }
+  }
+  // Render all steps onto a canvas at full size.
+  function edRender() {
+    let w = ED.img.naturalWidth, h = ED.img.naturalHeight, src = document.createElement("canvas");
+    src.width = w; src.height = h; let g = src.getContext("2d");
+    g.filter = `brightness(${ED.br}%) contrast(${ED.co}%)`; g.drawImage(ED.img, 0, 0); g.filter = "none";
+    for (const st of ED.steps) {
+      if (st.t === "rot") { const n = document.createElement("canvas"); n.width = h; n.height = w; const ng = n.getContext("2d"); ng.translate(h, 0); ng.rotate(Math.PI / 2); ng.drawImage(src, 0, 0); src = n; [w, h] = [h, w]; g = ng; }
+      const R = st.r ? { x: st.r.x * w, y: st.r.y * h, w: st.r.w * w, h: st.r.h * h } : null;
+      if (st.t === "crop") { const n = document.createElement("canvas"); n.width = Math.max(1, R.w); n.height = Math.max(1, R.h); n.getContext("2d").drawImage(src, R.x, R.y, R.w, R.h, 0, 0, R.w, R.h); src = n; w = n.width; h = n.height; }
+      if (st.t === "hide") { const cg = src.getContext("2d"); cg.fillStyle = "#000"; cg.fillRect(R.x, R.y, R.w, R.h); }
+      if (st.t === "blur") { const cg = src.getContext("2d"), px = Math.max(8, Math.round(Math.min(w, h) / 40));
+        // pixelate: shrink the area and draw it back large, then soften
+        const t = document.createElement("canvas"); t.width = Math.max(1, Math.round(R.w / px)); t.height = Math.max(1, Math.round(R.h / px));
+        t.getContext("2d").drawImage(src, R.x, R.y, R.w, R.h, 0, 0, t.width, t.height);
+        cg.save(); cg.imageSmoothingEnabled = false; cg.drawImage(t, 0, 0, t.width, t.height, R.x, R.y, R.w, R.h); cg.restore(); }
+    }
+    return src;
+  }
+  function edDraw() { const out = edRender(), c = $("edCan"); c.width = out.width; c.height = out.height; c.getContext("2d").drawImage(out, 0, 0); }
+  const edPt = (e) => { const r = $("edCan").getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
+  $("edCan").addEventListener("pointerdown", (e) => { if (!ED.mode) return; e.preventDefault(); $("edCan").setPointerCapture(e.pointerId); ED.drag = { a: edPt(e), b: edPt(e) }; edSel(); });
+  $("edCan").addEventListener("pointermove", (e) => { if (!ED.drag) return; ED.drag.b = edPt(e); edSel(); });
+  $("edCan").addEventListener("pointerup", () => {
+    if (!ED.drag) return; const { a, b } = ED.drag; ED.drag = null; $("edSel").hidden = true;
+    const r = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
+    if (r.w < 0.02 || r.h < 0.02) return;
+    ED.steps.push({ t: ED.mode, r }); edDraw();
+  });
+  function edSel() {
+    const c = $("edCan").getBoundingClientRect(), st = $("edStage").getBoundingClientRect(), { a, b } = ED.drag, s = $("edSel");
+    s.hidden = false; s.style.left = (c.left - st.left + Math.min(a.x, b.x) * c.width) + "px"; s.style.top = (c.top - st.top + Math.min(a.y, b.y) * c.height) + "px";
+    s.style.width = Math.abs(a.x - b.x) * c.width + "px"; s.style.height = Math.abs(a.y - b.y) * c.height + "px";
+  }
+  document.querySelectorAll("[data-edm]").forEach((b) => b.onclick = () => { ED.mode = ED.mode === b.dataset.edm ? "" : b.dataset.edm;
+    document.querySelectorAll("[data-edm]").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.edm === ED.mode)));
+    $("edHint").textContent = ED.mode ? { crop: "Drag across the part to keep.", hide: "Drag across the eyes to cover them with a black bar.", blur: "Drag across the area to blur." }[ED.mode] : "Choose a tool, then drag across the photo."; });
+  $("edRot").onclick = () => { ED.steps.push({ t: "rot" }); edDraw(); };
+  $("edBr").oninput = () => { ED.br = +$("edBr").value; edDraw(); };
+  $("edCo").oninput = () => { ED.co = +$("edCo").value; edDraw(); };
+  $("edUndo").onclick = () => { ED.steps.pop(); edDraw(); };
+  $("edReset").onclick = () => { ED.steps = []; ED.br = 100; ED.co = 100; $("edBr").value = 100; $("edCo").value = 100; edDraw(); };
+  $("edClose").onclick = () => { $("ed").hidden = true; ED.img = null; };
+  $("edDown").onclick = () => {
+    if (!ED.ph.marketing_ok) return;
+    const out = edRender(), a = document.createElement("a");
+    a.href = out.toDataURL("image/jpeg", 0.9); a.download = `${(ED.ph.service || "photo").replace(/[^\w -]/g, "")} ${ED.ph.taken}.jpg`; document.body.appendChild(a); a.click(); a.remove();
+    api("doctor_photo_get", { photo_id: ED.ph.photo_id }).catch(() => {}); // logged as another view
+  };
+  $("edSave").onclick = async () => {
+    const out = edRender(), b = $("edSave"); b.disabled = true; b.textContent = "Saving…";
+    try {
+      await api("doctor_photo_add", { patient_id: ED.ph.patient_id, image: toJpeg(out, 2400, 0.88), thumbnail: toJpeg(out, 480, 0.72),
+        area: ED.ph.area || "Other", angle: ED.ph.angle || "", tags: ["edited"], note: `Edited copy of the photo from ${ED.ph.taken}` });
+      toast("Saved as a new photo in the patient's record. The original is kept."); $("ed").hidden = true; loadLib();
+    } catch (e) { if (e.message !== "auth") toast(e.message); }
+    b.disabled = false; b.textContent = "Save as a new photo in the record";
+  };
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (!$("inkview").hidden) { $("inkviewClose").click(); return; }
+    if (!$("fsheet").hidden) { $("fsNo") && $("fsNo").click(); return; }
+    if (!$("ed").hidden) { $("edClose").click(); return; }
+    if (!$("lib").hidden) { $("libClose").click(); return; }
     if (!$("pad").hidden) { closePad(false); return; }
     if (!$("removeSheet").hidden) $("removeSheet").hidden = true;
     else if (!$("photoSheet").hidden) { $("photoSheet").hidden = true; pending = null; }

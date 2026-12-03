@@ -308,6 +308,7 @@
     <button class="tab" role="tab" data-tab="treatments" id="trTab" hidden>Treatments</button>
     <button class="tab" role="tab" data-tab="reports" id="rpTab" hidden>Reports</button>
     <button class="tab" role="tab" data-tab="patients" id="plTab" hidden>Patient list</button>
+    <button class="tab" role="tab" data-tab="import" id="imTab" hidden>Import data</button>
   </div></nav>
 </header>
 <main id="main" hidden></main>
@@ -488,7 +489,7 @@
   // ---------- tabs ----------
   // Sections on the top row; the pages of the chosen section on the row below (only when it has more than one).
   const GROUPS = { today: ["today"], bookings: ["appts", "calls", "tasks", "move", "waitlist"], alerts: ["alerts"],
-    money: ["billing", "bills", "dayend", "quotes", "packages", "petty"], clinic: ["doctors", "treatments", "stock", "pharmacy", "staff", "attendance"], reports: ["reports", "patients"] };
+    money: ["billing", "bills", "dayend", "quotes", "packages", "petty"], clinic: ["doctors", "treatments", "stock", "pharmacy", "staff", "attendance", "import"], reports: ["reports", "patients"] };
   const lastInGroup = {};
   const groupOf = (t) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(t)) || "today";
   const pageBtn = (t) => document.querySelector(`#subnav .tab[data-tab="${t}"]`);
@@ -531,7 +532,7 @@
         return;
       }
       const t = await api("desk_today"); data.today = t;
-      $("me").textContent = t.me.name; $("staffTab").hidden = t.me.role !== "admin"; $("attTab").hidden = t.me.role !== "admin"; $("plTab").hidden = t.me.role !== "admin"; $("trTab").hidden = t.me.role !== "admin"; $("rpTab").hidden = t.me.role !== "admin";
+      $("me").textContent = t.me.name; $("staffTab").hidden = t.me.role !== "admin"; $("attTab").hidden = t.me.role !== "admin"; $("plTab").hidden = t.me.role !== "admin"; $("trTab").hidden = t.me.role !== "admin"; $("rpTab").hidden = t.me.role !== "admin"; $("imTab").hidden = t.me.role !== "admin";
       $("cAlerts").hidden = !t.alerts_open; $("cAlerts").textContent = t.alerts_open; $("cAlerts").classList.toggle("hot", t.alerts_emergency > 0);
       $("cMove").hidden = !t.to_move; $("cMove").textContent = t.to_move;
       $("cQuote").hidden = !t.quotes_accepted; $("cQuote").textContent = t.quotes_accepted; $("cQuote").classList.toggle("hot", t.quotes_accepted > 0);
@@ -547,6 +548,7 @@
       if (tab === "doctors" && !quiet) { data.doctors = await api("desk_doctors"); drawDoctors(); }
       if (tab === "staff" && !quiet) { data.staff = await api("desk_staff_admin"); drawStaff(); }
       if (tab === "patients" && !quiet) drawPatientList();
+      if (tab === "import" && !quiet) drawImport();
       if (tab === "packages" && !quiet) { data.packages = await api("desk_packages"); drawPackages(); }
       if (tab === "waitlist" && !quiet) { data.waitlist = await api("desk_waitlist"); drawWaitlist(); }
       if (tab === "calls") { data.calls = await api("desk_call_list", { show: callsShow }); drawCalls(); }
@@ -2178,6 +2180,166 @@
         `<tr><td>${esc(x.when)}</td><td>${esc(x.who)}</td><td>${esc(x.patients)}</td><td>${esc(x.range || "")}</td></tr>`).join("")}</tbody></table>`
         : `<p style="color:var(--muted)">Nobody has downloaded the list yet.</p>`;
     } catch (e) { if ($("plCount") && !["locked", "device"].includes(e.message)) $("plCount").textContent = e.message; }
+  }
+
+  // ---------- Import data from the clinic's previous software (admin only) ----------
+  const IMP_KINDS = {
+    patients: { label: "Patients", hint: "Name and mobile number, plus any details you have. Import these first.", fields: [
+      ["name", "Name", true, /^(patient)?(full)?name|^name/], ["phone", "Mobile number", true, /mobile|phone|contact|cell|whatsapp/],
+      ["email", "Email", false, /e?mail/], ["dob", "Date of birth", false, /dob|birth/], ["gender", "Gender", false, /gender|sex/],
+      ["language", "Language", false, /lang/], ["address", "Address", false, /address|city|area/],
+      ["since", "Patient since", false, /regist|created|since|firstvisit|joined/], ["old_id", "Old patient ID", false, /^(patient)?(id|code|uhid|regno|mrn|no)$|uhid|patientid|patientcode/],
+      ["notes", "Notes", false, /note|remark|comment/]] },
+    appointments: { label: "Upcoming appointments", hint: "Bookings from today onwards. A patient not found by mobile number is added.", fields: [
+      ["phone", "Mobile number", true, /mobile|phone|contact|cell/], ["name", "Patient name", false, /name/],
+      ["date", "Date", true, /date|day/], ["time", "Time", true, /time|slot|start/],
+      ["treatment", "Treatment", true, /treat|service|procedure|purpose|type/], ["doctor", "Doctor", true, /doctor|provider|consultant|dr/],
+      ["notes", "Notes", false, /note|remark|comment/]] },
+    packages: { label: "Package sessions left", hint: "Sessions a patient has already paid for and not used yet. Patients must be imported first.", fields: [
+      ["phone", "Mobile number", true, /mobile|phone|contact|cell/], ["treatment", "Treatment", true, /treat|service|procedure|package/],
+      ["sessions_left", "Sessions left", true, /left|remain|balance|pending/], ["sessions_total", "Total sessions", false, /total|sessions|count/],
+      ["expires", "Valid until", false, /expir|valid|till|until|end/], ["amount_paid", "Amount paid", false, /paid|amount|price|value/],
+      ["notes", "Notes", false, /note|remark|comment/]] },
+    advances: { label: "Advance balances", hint: "Money a patient has paid in advance that is still unused. Patients must be imported first.", fields: [
+      ["phone", "Mobile number", true, /mobile|phone|contact|cell/], ["balance", "Balance", true, /balance|advance|credit|wallet|deposit|amount/],
+      ["notes", "Notes", false, /note|remark|comment/]] },
+  };
+  const IMP_DATE_FIELDS = ["dob", "since", "date", "expires"];
+  const imp = { kind: "patients", file: null, headers: [], rows: [], map: {}, msgs: false, check: null, done: null, busy: false };
+
+  // Read a .xlsx file in the browser (first sheet), without any library.
+  async function readXlsx(buf) {
+    const u8 = new Uint8Array(buf), dv = new DataView(buf), dec = new TextDecoder();
+    let e = u8.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error("This doesn't look like an Excel file.");
+    const files = {}; let p = dv.getUint32(e + 16, true);
+    for (let i = 0, n = dv.getUint16(e + 10, true); i < n; i++) {
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+      files[dec.decode(u8.subarray(p + 46, p + 46 + nl))] = { method, csize, off }; p += 46 + nl + el + cl;
+    }
+    const get = async (name) => { const f = files[name]; if (!f) return null;
+      const start = f.off + 30 + dv.getUint16(f.off + 26, true) + dv.getUint16(f.off + 28, true), data = u8.subarray(start, start + f.csize);
+      if (f.method === 0) return dec.decode(data);
+      const ds = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      return await new Response(ds).text(); };
+    const xml = (t) => new DOMParser().parseFromString(t, "application/xml");
+    const ss = []; const sst = await get("xl/sharedStrings.xml");
+    if (sst) xml(sst).querySelectorAll("si").forEach((si) => ss.push([...si.getElementsByTagName("t")].map((t) => t.textContent).join("")));
+    // First sheet in workbook order.
+    let path = "xl/worksheets/sheet1.xml";
+    try { const wb = xml(await get("xl/workbook.xml")), rels = xml(await get("xl/_rels/workbook.xml.rels"));
+      const rid = wb.getElementsByTagName("sheet")[0].getAttribute("r:id");
+      const t = [...rels.getElementsByTagName("Relationship")].find((r) => r.getAttribute("Id") === rid).getAttribute("Target");
+      path = t.startsWith("/") ? t.slice(1) : "xl/" + t.replace(/^\.\//, ""); } catch (_) {}
+    const sh = await get(path) || await get(Object.keys(files).find((k) => /^xl\/worksheets\/[^/]+\.xml$/.test(k)));
+    if (!sh) throw new Error("Couldn't find a sheet in this Excel file.");
+    const colNum = (ref) => { let n = 0; for (const ch of ref.replace(/\d+/g, "")) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+    const out = [];
+    xml(sh).querySelectorAll("sheetData > row").forEach((r) => { const row = [];
+      r.querySelectorAll("c").forEach((c) => { const t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0]?.textContent ?? "";
+        row[colNum(c.getAttribute("r") || "A1")] = t === "s" ? ss[Number(v)] ?? "" : t === "inlineStr" ? [...c.getElementsByTagName("t")].map((x) => x.textContent).join("") : t === "b" ? (v === "1" ? "TRUE" : "FALSE") : v; });
+      out.push(Array.from(row, (x) => x ?? "")); });
+    return out;
+  }
+  function readCsv(text) {
+    text = text.replace(/^﻿/, ""); const first = text.split(/\r?\n/)[0] || "";
+    const d = [",", ";", "\t"].sort((a, b) => first.split(b).length - first.split(a).length)[0];
+    const rows = []; let row = [], cur = "", q = false;
+    for (let i = 0; i < text.length; i++) { const ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+      else if (ch === '"') q = true; else if (ch === d) { row.push(cur); cur = ""; }
+      else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cur); rows.push(row); row = []; cur = ""; }
+      else cur += ch; }
+    if (cur !== "" || row.length) { row.push(cur); rows.push(row); }
+    return rows;
+  }
+  // Excel stores dates as day numbers and times as fractions of a day.
+  function impValue(field, v) {
+    v = String(v ?? "").trim(); if (!v) return "";
+    if (/^\d+(\.\d+)?$/.test(v)) { const n = Number(v);
+      if (IMP_DATE_FIELDS.includes(field) && n > 1000 && n < 80000) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 864e5); return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`; }
+      if (field === "time" && n < 1) { const m = Math.round(n * 1440); return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; }
+      if (field === "date" && n > 1000 && n < 80000) return impValue("dob", v); }
+    if (field === "time") { const m = v.match(/(\d{1,2}[:.]\d{2}(?::\d{2})?\s*([AaPp][Mm])?)$/); if (m && v.length > 8) return m[1]; }
+    if (field === "date") { const m = v.match(/^(\d{4}-\d{2}-\d{2})[T ]\d{1,2}:\d{2}/); if (m) return m[1]; }
+    return v;
+  }
+  function impGuess() {
+    const used = new Set(), norm = (h) => String(h).toLowerCase().replace(/[^a-z0-9]/g, ""); imp.map = {};
+    IMP_KINDS[imp.kind].fields.forEach(([key, , , re]) => { const i = imp.headers.findIndex((h, j) => !used.has(j) && re.test(norm(h)));
+      if (i >= 0) { imp.map[key] = i; used.add(i); } });
+  }
+  const impRows = () => imp.rows.map((r) => { const o = {}; IMP_KINDS[imp.kind].fields.forEach(([k]) => { if (imp.map[k] !== undefined && imp.map[k] !== "") o[k] = impValue(k, r[imp.map[k]]); }); return o; });
+
+  function drawImport() {
+    const K = IMP_KINDS[imp.kind], missing = K.fields.filter(([k, , req]) => req && (imp.map[k] === undefined || imp.map[k] === "")).map(([, l]) => l);
+    const C = imp.check, D = imp.done;
+    const counts = (c) => `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px">
+        <span class="tag ok">${c.new} new</span>${c.updated ? `<span class="tag">${c.updated} details filled in</span>` : ""}<span class="tag">${c.exists} already here (skipped)</span>
+        <span class="tag ${c.error ? "warn" : ""}">${c.error} with problems</span></div>`;
+    const problemTable = (res) => { const bad = res.rows.filter((x) => x.result === "error");
+      return bad.length ? `<table style="margin-top:6px"><thead><tr><th>Row</th><th>Problem</th><th>From the file</th></tr></thead><tbody>${bad.slice(0, 200).map((x) => {
+          const src = imp.rows[x.row - 1] || [], m = IMP_KINDS[imp.kind].fields.filter(([k]) => imp.map[k] !== undefined && imp.map[k] !== "" && String(src[imp.map[k]] ?? "").trim()).slice(0, 4).map(([k, l]) => `${l}: ${String(src[imp.map[k]]).slice(0, 40)}`);
+          return `<tr><td>${x.row + 1}</td><td>${esc(x.message)}</td><td class="sub">${esc(m.join(" · "))}</td></tr>`; }).join("")}</tbody></table>
+          ${bad.length > 200 ? `<p class="sub">Showing the first 200. Download the list to see all ${bad.length}.</p>` : ""}
+          <button class="btn quiet small" id="imBadXls" style="margin-top:8px">Download rows with problems</button>` : `<p class="sub">No problems found.</p>`; };
+    $("main").innerHTML = `<div class="page-head"><h2>Import data</h2><p>Bring in patients and their balances from your previous clinic software. Export from it as Excel (.xlsx) or CSV, then upload the file here.
+        Nothing is saved until you press Import.</p></div>
+      <div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 8px">1. What are you importing?</h3>
+        <div class="methods" role="radiogroup" aria-label="What to import" style="flex-wrap:wrap">${Object.entries(IMP_KINDS).map(([k, v]) =>
+          `<label class="method"><input type="radio" name="imKind" value="${k}" ${k === imp.kind ? "checked" : ""}> ${esc(v.label)}</label>`).join("")}</div>
+        <p class="sub" style="margin:8px 0 0">${esc(K.hint)} Import in this order: patients, then appointments, packages and advances.
+          <button class="linkbtn" id="imTpl">Download a sample file</button></p></div>
+      <div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 8px">2. Choose the file</h3>
+        <input type="file" id="imFile" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+        ${imp.file ? `<p class="sub" style="margin:8px 0 0">${esc(imp.file)}: ${imp.rows.length} row${imp.rows.length === 1 ? "" : "s"} found${imp.rows.length > 5000 ? ". That's more than 5,000; split the file and import it in parts." : "."}</p>` : `<p class="sub" style="margin:8px 0 0">The first row must be the column names. Older .xls files: open in Excel and save as .xlsx or CSV first.</p>`}</div>
+      ${imp.headers.length ? `<div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 8px">3. Match the columns</h3>
+        <p class="sub" style="margin:0 0 10px">We've guessed which column is which. Check each one. Fields marked * are needed.</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px">${K.fields.map(([k, l, req]) => `<label style="margin:0">${esc(l)}${req ? " *" : ""}
+          <select data-imf="${k}"><option value="">Not in the file</option>${imp.headers.map((h, i) => `<option value="${i}" ${imp.map[k] === i ? "selected" : ""}>${esc(h || `Column ${i + 1}`)}${imp.rows[0] && String(imp.rows[0][i] ?? "").trim() ? ` (e.g. ${esc(impValue(k, imp.rows[0][i]).slice(0, 24))})` : ""}</option>`).join("")}</select></label>`).join("")}</div>
+        ${["patients", "appointments"].includes(imp.kind) ? `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:14px"><input type="checkbox" id="imMsgs" ${imp.msgs ? "checked" : ""} style="width:auto;margin-top:3px">
+          <span>These patients have agreed to get WhatsApp messages and calls from the clinic<span class="sub" style="display:block">Tick only if your old records show they agreed. If not ticked, new patients from this file get no reminders or messages until they agree (at the kiosk, on WhatsApp or at the desk). Patients already in Receptiq keep their current choice.</span></span></label>` : ""}
+        ${missing.length ? `<p class="sub" style="color:var(--alert);margin:10px 0 0">Choose a column for: ${esc(missing.join(", "))}.</p>` : ""}
+        <div class="acts" style="justify-content:flex-start;margin-top:12px"><button class="btn" id="imCheck" ${missing.length || imp.busy || imp.rows.length > 5000 ? "disabled" : ""}>Check ${imp.rows.length} row${imp.rows.length === 1 ? "" : "s"}</button><span class="sub" id="imProg"></span></div></div>` : ""}
+      ${C && !D ? `<div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 4px">4. Check the result</h3><p class="sub" style="margin:0">Nothing has been saved yet. This is what will happen:</p>${counts(C.counts)}${problemTable(C)}
+        <div class="acts" style="justify-content:flex-start;margin-top:12px">${C.counts.new + C.counts.updated ? `<button class="btn" id="imGo" ${imp.busy ? "disabled" : ""}>Import ${C.counts.new + C.counts.updated} row${C.counts.new + C.counts.updated === 1 ? "" : "s"}</button>` : ""}
+          <span class="sub">${C.counts.error ? "Rows with problems are left out. Fix them in the file and import it again later; rows already imported are skipped." : ""}</span></div></div>` : ""}
+      ${D ? `<div class="card" style="margin-bottom:14px;border-color:var(--malachite)"><h3 style="margin:0 0 4px">Imported</h3>${counts(D.counts)}${problemTable(D)}
+        <div class="acts" style="justify-content:flex-start;margin-top:12px"><button class="btn quiet" id="imAgain">Import another file</button></div></div>` : ""}`;
+
+    document.querySelectorAll('[name="imKind"]').forEach((r) => r.onchange = () => { imp.kind = r.value; imp.check = imp.done = null; if (imp.headers.length) impGuess(); drawImport(); });
+    $("imFile").onchange = async () => { const f = $("imFile").files[0]; if (!f) return;
+      try { const rows = /\.csv$/i.test(f.name) || f.type === "text/csv" ? readCsv(await f.text()) : await readXlsx(await f.arrayBuffer());
+        const data = rows.filter((r) => r.some((c) => String(c ?? "").trim() !== ""));
+        if (data.length < 2) throw new Error("The file needs a row of column names and at least one row of data.");
+        imp.file = f.name; imp.headers = data[0].map((h) => String(h ?? "").trim()); imp.rows = data.slice(1); imp.check = imp.done = null; impGuess(); drawImport(); }
+      catch (e) { toast(e.message || "Couldn't read that file."); } };
+    document.querySelectorAll("[data-imf]").forEach((sel) => sel.onchange = () => { imp.map[sel.dataset.imf] = sel.value === "" ? "" : Number(sel.value); imp.check = null; drawImport(); });
+    if ($("imMsgs")) $("imMsgs").onchange = () => { imp.msgs = $("imMsgs").checked; };
+    const run = async (dry) => { imp.busy = true; drawImport(); const rows = impRows(), batch = crypto.randomUUID(), all = { counts: { new: 0, updated: 0, exists: 0, error: 0 }, rows: [] };
+      try { for (let i = 0; i < rows.length; i += 500) {
+          if ($("imProg")) $("imProg").textContent = `${dry ? "Checking" : "Importing"}… ${Math.min(i + 500, rows.length)} of ${rows.length}`;
+          const r = await api("desk_import", { kind: imp.kind, rows: rows.slice(i, i + 500), dry_run: dry, messages_ok: imp.msgs, batch, start_row: i + 1 });
+          Object.keys(all.counts).forEach((k) => all.counts[k] += r.counts[k] || 0); all.rows.push(...r.rows); }
+        if (dry) imp.check = all; else { imp.done = all; toast(`Imported ${all.counts.new + all.counts.updated} row${all.counts.new + all.counts.updated === 1 ? "" : "s"}.`); } }
+      catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); }
+      imp.busy = false; drawImport(); };
+    if ($("imCheck")) $("imCheck").onclick = () => run(true);
+    if ($("imGo")) $("imGo").onclick = () => { const n = imp.check.counts.new + imp.check.counts.updated;
+      openSheet(`<h3>Import ${n} row${n === 1 ? "" : "s"}?</h3><p>${esc(K.label)} from ${esc(imp.file)} will be added to Receptiq.${imp.kind === "advances" ? " Balances show as opening balances and aren't counted as money received today." : ""}${imp.kind === "appointments" ? " Patients get the usual reminders only if they've agreed to messages." : ""}</p>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Import</button></div>`, () => { closeSheet(); run(false); }); };
+    if ($("imAgain")) $("imAgain").onclick = () => { Object.assign(imp, { file: null, headers: [], rows: [], map: {}, check: null, done: null }); drawImport(); };
+    if ($("imBadXls")) $("imBadXls").onclick = () => { const res = imp.done || imp.check, F = IMP_KINDS[imp.kind].fields;
+      const rows = res.rows.filter((x) => x.result === "error").map((x) => { const src = imp.rows[x.row - 1] || [], o = { "Row in file": x.row + 1, Problem: x.message };
+        F.forEach(([k, l]) => { if (imp.map[k] !== undefined && imp.map[k] !== "") o[l] = String(src[imp.map[k]] ?? ""); }); return o; });
+      const url = URL.createObjectURL(new Blob([xlsxFile([{ name: "Rows with problems", rows }])], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const a = document.createElement("a"); a.href = url; a.download = `Import problems - ${K.label}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
+    $("imTpl").onclick = () => { const eg = { patients: { "Name": "Sample Patient", "Mobile number": "98XXXXXXXX", "Email": "", "Date of birth": "15/08/1990", "Gender": "Female", "Language": "English", "Address": "", "Patient since": "01/04/2023", "Old patient ID": "OLD-101", "Notes": "" },
+        appointments: { "Mobile number": "98XXXXXXXX", "Patient name": "Sample Patient", "Date": "15/01/2027", "Time": "11:30 AM", "Treatment": "Chemical peel", "Doctor": "Dr. Name", "Notes": "" },
+        packages: { "Mobile number": "98XXXXXXXX", "Treatment": "HydraFacial", "Sessions left": 3, "Total sessions": 6, "Valid until": "31/03/2027", "Amount paid": 15000, "Notes": "" },
+        advances: { "Mobile number": "98XXXXXXXX", "Balance": 5000, "Notes": "" } }[imp.kind];
+      const url = URL.createObjectURL(new Blob([xlsxFile([{ name: K.label.slice(0, 31), rows: [eg] }])], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const a = document.createElement("a"); a.href = url; a.download = `Receptiq import - ${K.label}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
   }
   function drawPatientList() {
     $("main").innerHTML = `<div class="page-head"><h2>Patient list</h2>

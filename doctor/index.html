@@ -155,6 +155,19 @@
   .bar .spacer { flex: 1; }
   .day { font-size: 15px; font-weight: 600; color: var(--muted); margin: 16px 0 8px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .shot .frompt { position: absolute; top: 6px; left: 6px; background: #fff; color: var(--ink); font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 8px; }
+  .inj-wrap { display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 760px) { .inj-wrap { grid-template-columns: 1fr; } }
+  .inj-face { width: 100%; height: auto; display: block; background: #FBFCFB; border: 1px solid var(--line); border-radius: 14px; touch-action: manipulation; cursor: crosshair; }
+  .inj-face .pt { cursor: pointer; }
+  .inj-face.small { cursor: default; max-width: 180px; }
+  .inj-list { width: 100%; border-collapse: collapse; font-size: 15px; }
+  .inj-list td, .inj-list th { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  .inj-list th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .inj-dot { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 700; }
+  .inj-tot { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+  .inj-tot span { background: #EEF3F1; border-radius: 999px; padding: 4px 10px; font-size: 14px; }
+  .ch-prod .batch { font-size: 13px; padding: 4px 6px; max-width: 220px; }
   .shot { position: relative; border: 0; padding: 0; background: #E9EEEC; border-radius: 12px; overflow: hidden; aspect-ratio: 3 / 4; }
   .shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .shot .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 8px 6px; color: #fff; font-size: 13px; text-align: left;
@@ -382,6 +395,7 @@
       <button class="tab" role="tab" data-tab="notes">Notes</button>
       <button class="tab" role="tab" data-tab="photos">Photos</button>
       <button class="tab" role="tab" data-tab="procedure">Procedure</button>
+      <button class="tab" role="tab" data-tab="injections">Injections</button>
       <button class="tab" role="tab" data-tab="medicines">Medicines</button>
       <button class="tab" role="tab" data-tab="treatment">Treatment &amp; bill</button>
       <button class="tab" role="tab" data-tab="quotes">Quotes</button>
@@ -870,10 +884,10 @@
   const AREAS = ["Face", "Forehead", "Under-eyes", "Cheeks", "Nose", "Lips", "Chin", "Jawline", "Neck", "Scalp", "Hands", "Body", "Other"];
   const ANGLES = ["Front", "Left", "Right", "Left 45°", "Right 45°", "Close-up"];
   let rec = null, recRef = null, tab = "overview", picking = false, picked = [];
-  let care = null, rxDraft = null, chargeDraft = null, quotes = null, qDraft = null, proc = null, procDraft = null;
+  let care = null, rxDraft = null, chargeDraft = null, quotes = null, qDraft = null, proc = null, procDraft = null, inj = null, injDraft = null, injLast = null;
 
   async function openRecord(ref) {
-    recRef = ref; rec = null; care = null; rxDraft = null; chargeDraft = null; quotes = null; qDraft = null; proc = null; procDraft = null; tab = "overview"; picking = false; picked = [];
+    recRef = ref; rec = null; care = null; rxDraft = null; chargeDraft = null; quotes = null; qDraft = null; proc = null; procDraft = null; inj = null; injDraft = null; tab = "overview"; picking = false; picked = [];
     $("rec").hidden = false; $("recName").textContent = ""; $("recSub").textContent = "";
     $("recBody").innerHTML = `<div class="loading">Opening record…</div>`; setTabs();
     document.body.style.overflow = "hidden";
@@ -888,7 +902,7 @@
       care = await api("doctor_care", recRef);
       if (reset || !chargeDraft) chargeDraft = care.today ? care.today.lines.map((l) => ({ service_id: l.service_id, quantity: l.quantity, unit_price: l.unit_price,
         note: l.package_id ? String(l.note || "").replace(/^Package session \d+ of \d+( · )?/, "") : (l.note || ""), package_id: l.package_id || "", was_pkg: !!l.package_id,
-        products: (l.products || []).map((p) => ({ item_id: p.item_id, qty: Number(p.qty) })) })) : [];
+        products: (l.products || []).map((p) => ({ item_id: p.item_id, qty: Number(p.qty), batch_id: p.batch_id || "" })) })) : [];
       if (["medicines", "treatment"].includes(tab) || reset) drawRecord();
     } catch (e) { if (e.message !== "auth") toast(e.message); }
   }
@@ -900,8 +914,9 @@
     document.querySelectorAll(".tab").forEach((t) => {
       t.setAttribute("aria-selected", String(t.dataset.tab === tab));
       const n = rec ? { photos: rec.photos.length, notes: rec.notes.length, visits: rec.visits.length,
-        medicines: care ? care.prescriptions.length : 0, quotes: quotes ? quotes.length : 0, procedure: proc ? proc.records.length : 0 }[t.dataset.tab] : null;
-      t.textContent = { overview: "Overview", photos: "Photos", notes: "Notes", visits: "Visits", procedure: "Procedure", medicines: "Medicines", treatment: "Treatment & bill", quotes: "Quotes" }[t.dataset.tab] + (n ? ` (${n})` : "");
+        medicines: care ? care.prescriptions.length : 0, quotes: quotes ? quotes.length : 0, procedure: proc ? proc.records.length : 0,
+        injections: inj ? inj.history.length + (inj.today ? 1 : 0) : 0 }[t.dataset.tab] : null;
+      t.textContent = { overview: "Overview", photos: "Photos", notes: "Notes", visits: "Visits", procedure: "Procedure", injections: "Injections", medicines: "Medicines", treatment: "Treatment & bill", quotes: "Quotes" }[t.dataset.tab] + (n ? ` (${n})` : "");
     });
   }
   const yesNo = (v) => v === true ? `<span class="consent yes">Agreed</span>` : v === false ? `<span class="consent no">Declined</span>` : `<span class="consent no">Not signed yet</span>`;
@@ -921,6 +936,7 @@
     if (tab === "treatment") body.innerHTML = care ? treatmentHtml() : `<div class="loading">Loading…</div>`;
     if (tab === "quotes") { body.innerHTML = care && quotes ? quotesHtml() : `<div class="loading">Loading…</div>`; if (!quotes) loadQuotes(); }
     if (tab === "procedure") { body.innerHTML = proc ? procedureHtml() : `<div class="loading">Loading…</div>`; if (!proc) loadProcedure(); }
+    if (tab === "injections") { body.innerHTML = inj ? injectionsHtml() : `<div class="loading">Loading…</div>`; if (!inj) loadInjections(); }
     bindRecord();
   }
 
@@ -930,6 +946,9 @@
     const allergyReal = allergy && !/^(no|none|nil|na|n\/a|—|-)$/i.test(allergy.answer.replace(/^TEST\s*[–-]?\s*/i, "").trim());
     return `
       ${flags.length || allergyReal ? `<div class="alertbar">${[allergyReal ? `Allergies: ${esc(allergy.answer)}` : "", ...flags.map((f) => esc(f.question.replace(/\?$/, "")) + ": yes")].filter(Boolean).join(" · ")}</div>` : ""}
+      ${(() => { const mine = rec.photos.filter((x) => x.from_patient && Date.now() - Date.parse(x.taken_at) < 14 * 864e5);
+        return mine.length ? `<div class="alertbar" style="background:#E6F0FA;color:#1F4E79">The patient sent ${mine.length} photo${mine.length === 1 ? "" : "s"} on WhatsApp (latest ${esc(mine[0].taken)}).
+          <button class="linkbtn" id="ptPhotos" style="color:inherit;font-weight:700">See photos</button></div>` : ""; })()}
       ${rec.today && rec.today.booking_notes ? `<div class="card"><h3>Booking note for today</h3>${esc(rec.today.booking_notes)}</div>` : ""}
       <div class="cols">
         <div class="card"><h3>Health form${h ? ` · filled ${esc(h.filled_on)}` : ""}</h3>
@@ -997,6 +1016,7 @@
       const i = picked.indexOf(ph.photo_id);
       return `<button class="shot" data-photo="${esc(ph.photo_id)}" ${picking ? `aria-pressed="${i >= 0}"` : ""} aria-label="${esc([ph.area, ph.angle, d.taken].filter(Boolean).join(", "))}">
         ${ph.thumbnail_url ? `<img src="${esc(ph.thumbnail_url)}" alt="" loading="lazy">` : ""}
+        ${ph.from_patient ? `<span class="frompt">From patient</span>` : ""}
         <span class="cap">${esc([ph.area, ph.angle].filter(Boolean).join(" · ") || "Photo")}</span>
         ${picking && i >= 0 ? `<span class="pick">${i + 1}</span>` : ""}</button>`;
     }).join("")}</div>`).join("");
@@ -1128,7 +1148,9 @@
             ${(care.stock_items || []).length && l.service_id ? `<div class="ch-prod"><span class="sub">Products used</span>
               ${(l.products || []).map((p, j) => { const it = care.stock_items.find((x) => x.item_id === p.item_id) || { name: "Item", unit: "" };
                 return `<span class="prod"><input type="number" inputmode="decimal" min="0" step="any" value="${esc(p.qty)}" data-pq="${i}:${j}" aria-label="Amount of ${esc(it.name)}">
-                  <span>${esc(it.unit)} · ${esc(it.name)}</span><button class="linkbtn" data-prm="${i}:${j}" aria-label="Remove ${esc(it.name)}">✕</button></span>`; }).join("")}
+                  <span>${esc(it.unit)} · ${esc(it.name)}</span>${(it.batches || []).length ? `<select class="batch" data-pb="${i}:${j}" aria-label="Batch of ${esc(it.name)}">
+                    <option value="">Batch: earliest expiry</option>${it.batches.map((b) => `<option value="${esc(b.batch_id)}" ${b.batch_id === p.batch_id ? "selected" : ""}>${esc(batchLabel(b))}</option>`).join("")}</select>` : ""}
+                  <button class="linkbtn" data-prm="${i}:${j}" aria-label="Remove ${esc(it.name)}">✕</button></span>`; }).join("")}
               <select data-padd="${i}" aria-label="Add a product used"><option value="">+ Add a product…</option>${care.stock_items.filter((x) => !(l.products || []).some((p) => p.item_id === x.item_id))
                 .map((x) => `<option value="${esc(x.item_id)}">${esc(x.name)} (${Number(x.qty)} ${esc(x.unit)} left)</option>`).join("")}</select></div>` : ""}
             <div class="ch-meta"><span class="sub">${esc(range)}</span><span><strong>${l.package_id ? "Package" : rupees((Number(l.quantity) || 0) * (Number(l.unit_price) || 0))}</strong>
@@ -1150,6 +1172,127 @@
       toast(r.sent ? `Sent to the front desk: ${rupees(r.total)}.` : "Saved. Not sent to the front desk yet.");
       await reloadCare(true);
     } catch (e) { if (e.message !== "auth") toast(e.message); if (btn) btn.disabled = false; }
+  }
+
+
+  // ---- Face and injection chart ----
+  const batchLabel = (b) => [b.batch_no || "No batch no.", b.expiry_label ? `exp ${b.expiry_label}` : "", `${Number(b.qty)} left`].filter(Boolean).join(" · ") + (b.state === "expired" ? " (EXPIRED)" : b.state === "soon" ? " (expires soon)" : "");
+  const INJ_COLORS = ["#1F6FB2", "#B2412E", "#2E7A57", "#8A4FB0", "#B07A12", "#0E7C86", "#A13A6B", "#4A5A57"];
+  const injColor = (pts, p) => { const keys = [...new Set(pts.map((x) => x.product || "Other"))]; return INJ_COLORS[keys.indexOf(p.product || "Other") % INJ_COLORS.length]; };
+  const FACE_W = 300, FACE_H = 380;
+  // An original, plain line drawing of a face (front view) with light guide lines for the usual treatment areas.
+  function faceSvg(points, opts = {}) {
+    const g = "#C9D3D0", ink = "#7C8B87";
+    return `<svg class="inj-face${opts.small ? " small" : ""}" ${opts.id ? `id="${opts.id}"` : ""} viewBox="0 0 ${FACE_W} ${FACE_H}" role="img" aria-label="${esc(opts.label || "Face chart")}">
+      <g fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M150 28 C88 28 62 78 62 150 C62 214 80 262 108 296 C124 316 138 326 150 326 C162 326 176 316 192 296 C220 262 238 214 238 150 C238 78 212 28 150 28 Z"/>
+        <path d="M62 150 C52 146 46 160 50 178 C53 194 60 204 68 204"/><path d="M238 150 C248 146 254 160 250 178 C247 194 240 204 232 204"/>
+        <path d="M118 322 C116 338 112 352 104 366"/><path d="M182 322 C184 338 188 352 196 366"/>
+        <path d="M90 128 C102 120 120 119 134 124"/><path d="M166 124 C180 119 198 120 210 128"/>
+        <path d="M96 150 C106 143 122 143 132 150 C122 157 106 157 96 150 Z"/><path d="M168 150 C178 143 194 143 204 150 C194 157 178 157 168 150 Z"/>
+        <circle cx="114" cy="150" r="4" fill="${ink}"/><circle cx="186" cy="150" r="4" fill="${ink}"/>
+        <path d="M150 150 L150 196 C150 204 144 210 136 212 M150 196 C150 204 156 210 164 212"/><path d="M138 214 C144 220 156 220 162 214"/>
+        <path d="M120 250 C132 242 142 240 150 244 C158 240 168 242 180 250 C168 258 160 262 150 262 C140 262 132 258 120 250 Z"/><path d="M120 250 L180 250"/>
+      </g>
+      <g fill="none" stroke="${g}" stroke-width="1.2" stroke-dasharray="4 4">
+        <path d="M84 96 C120 84 180 84 216 96"/><path d="M84 110 C120 98 180 98 216 110"/>
+        <path d="M140 118 L140 136 M160 118 L160 136"/>
+        <path d="M74 140 C70 150 72 160 78 166 M226 140 C230 150 228 160 222 166"/>
+        <path d="M86 180 C100 194 116 200 130 198 M214 180 C200 194 184 200 170 198"/>
+        <path d="M134 216 C122 226 116 238 116 250 M166 216 C178 226 184 238 184 250"/>
+        <path d="M116 262 C118 276 122 286 128 292 M184 262 C182 276 178 286 172 292"/>
+        <path d="M80 230 C96 270 120 300 150 306 C180 300 204 270 220 230"/>
+      </g>
+      ${points.map((p, i) => `<g class="pt" data-pt="${i}"><circle cx="${(p.x * FACE_W).toFixed(1)}" cy="${(p.y * FACE_H).toFixed(1)}" r="${opts.small ? 7 : 11}" fill="${injColor(points, p)}" stroke="#fff" stroke-width="2"/>
+        ${opts.small ? "" : `<text x="${(p.x * FACE_W).toFixed(1)}" y="${(p.y * FACE_H + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">${i + 1}</text>`}</g>`).join("")}
+    </svg>`;
+  }
+  const injTotals = (pts) => { const t = {}; pts.forEach((p) => { if (p.amount === undefined || p.amount === null || p.amount === "") return; const k = `${p.product || "Other"}${p.unit ? ` (${p.unit})` : ""}`; t[k] = (t[k] || 0) + Number(p.amount); });
+    return Object.entries(t).map(([k, v]) => `<span>${esc(k)}: <strong>${Math.round(v * 100) / 100}</strong></span>`).join(""); };
+  async function loadInjections() {
+    try { inj = await api("doctor_procedure", { ...recRef, injections: true });
+      injDraft = { points: inj.today ? JSON.parse(JSON.stringify(inj.today.points)) : [], note: inj.today ? inj.today.note || "" : "", dirty: false };
+      if (tab === "injections") drawRecord(); else setTabs(); }
+    catch (e) { if (e.message !== "auth") toast(e.message); }
+  }
+  function injectionsHtml() {
+    const hist = inj.history.length ? `<div class="card"><h3>Earlier charts</h3>${inj.history.map((c) => `<div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;margin:10px 0;padding-bottom:10px;border-bottom:1px solid var(--line)">
+        ${faceSvg(c.points, { small: true, label: `Chart from ${c.date}` })}
+        <div style="flex:1;min-width:200px"><strong>${esc(c.date)}</strong> <span class="sub">${esc(c.doctor || "")}</span>
+          <div class="inj-tot">${injTotals(c.points) || `<span>${c.points.length} point${c.points.length === 1 ? "" : "s"}</span>`}</div>
+          ${c.points.some((p) => p.batch_no) ? `<div class="sub" style="margin-top:6px">Batches: ${esc([...new Set(c.points.filter((p) => p.batch_no).map((p) => `${p.product}: ${p.batch_no}`))].join("; "))}</div>` : ""}
+          ${c.note ? `<div style="margin-top:6px;white-space:pre-wrap">${esc(c.note)}</div>` : ""}
+          ${inj.today_visit ? `<button class="btn quiet" data-injcopy="${esc(c.chart_id)}" style="margin-top:8px">Start today from this chart</button>` : ""}</div></div>`).join("")}</div>` : "";
+    if (!inj.today_visit) return `<div class="alertbar" style="background:var(--amber-bg);color:var(--amber)">You can chart injections once the patient has checked in with you today.</div>`
+      + (hist || `<div class="empty-note">No injection charts yet.</div>`);
+    const P = injDraft.points;
+    return `<div class="card"><div class="bar" style="margin:0 0 8px"><h3 style="margin:0">Today's injection chart</h3><span class="spacer"></span>
+        ${injDraft.dirty ? `<span class="sub" style="color:var(--amber)">Not saved yet</span>` : inj.today ? `<span class="sub" style="color:var(--ok)">Saved</span>` : ""}</div>
+      <div class="inj-wrap"><div>${faceSvg(P, { id: "injFace", label: "Face chart. Tap where you injected to add a point." })}
+          <p class="sub" style="margin:6px 0 0">Tap the face where you injected to add a point. Tap a point to change or remove it.</p></div>
+        <div>${P.length ? `<table class="inj-list"><thead><tr><th></th><th>Product and batch</th><th>Amount</th><th>Depth</th></tr></thead><tbody>${P.map((p, i) => `<tr data-ptrow="${i}" style="cursor:pointer">
+            <td><span class="inj-dot" style="background:${injColor(P, p)}">${i + 1}</span></td>
+            <td>${esc(p.product || "Product not set")}${p.batch_no ? `<br><span class="sub">Batch ${esc(p.batch_no)}${p.expiry ? ` · exp ${esc(p.expiry)}` : ""}</span>` : ""}${p.note ? `<br><span class="sub">${esc(p.note)}</span>` : ""}</td>
+            <td>${p.amount !== undefined && p.amount !== "" && p.amount !== null ? `${esc(p.amount)} ${esc(p.unit || "")}` : "–"}</td><td>${esc(p.depth || "")}</td></tr>`).join("")}</tbody></table>
+            <div class="inj-tot">${injTotals(P)}</div>`
+          : `<div class="empty-note" style="margin:0">No points yet.</div>`}
+          <label style="display:block;margin-top:12px">Note (optional)<textarea id="injNote" maxlength="1000" rows="3" placeholder="e.g. Dilution, areas avoided, patient comfort">${esc(injDraft.note)}</textarea></label>
+          <div class="bar" style="margin:12px 0 0">${P.length ? `<button class="linkbtn" id="injClear">Remove all points</button>` : ""}<span class="spacer"></span>
+            <button class="btn" id="injSave" ${injDraft.dirty ? "" : "disabled"}>Save chart</button></div>
+          <p class="sub" style="margin:8px 0 0">The chart is the clinical record. Products used for stock and billing are still added in Treatment &amp; bill.</p></div></div></div>` + hist;
+  }
+  async function injPointSheet(i, at) {
+    const prods = (inj.products || []).slice().sort((a, b) => ((b.category === "injectables") - (a.category === "injectables")) || a.name.localeCompare(b.name));
+    const cur = i === null ? { ...(injLast || {}), ...at } : { ...injDraft.points[i] };
+    const html = `<label>Product<select id="ipItem"><option value="">Choose…</option>${prods.map((x) => `<option value="${esc(x.item_id)}" ${x.item_id === cur.item_id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}
+        <option value="other" ${!cur.item_id && cur.product ? "selected" : ""}>Other (type the name)</option></select></label>
+      <label id="ipOtherL" hidden>Product name<input id="ipOther" maxlength="80" value="${esc(!cur.item_id ? cur.product || "" : "")}"></label>
+      <label id="ipBatchL">Batch<select id="ipBatch"></select></label>
+      <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label>Amount<input id="ipAmt" type="number" inputmode="decimal" step="any" min="0" value="${esc(cur.amount ?? "")}"></label>
+        <label>Unit<input id="ipUnit" list="ipUnits" maxlength="12" value="${esc(cur.unit || "")}" placeholder="units or ml"><datalist id="ipUnits"><option value="units"><option value="ml"><option value="mg"></datalist></label></div>
+      <label>Depth or technique (optional)<input id="ipDepth" list="ipDepths" maxlength="40" value="${esc(cur.depth || "")}"><datalist id="ipDepths">${["Intradermal", "Subcutaneous", "Supraperiosteal", "Intramuscular", "Submucosal", "Cannula", "Needle"].map((d) => `<option value="${d}">`).join("")}</datalist></label>
+      <label>Note (optional)<input id="ipNote" maxlength="200" value="${esc(cur.note || "")}"></label>
+      ${i !== null ? `<button type="button" class="linkbtn" id="ipDel" style="color:var(--alert);margin-top:6px">Remove this point</button>` : ""}`;
+    const fillBatches = () => { const it = prods.find((x) => x.item_id === $("ipItem").value), list = (it && it.batches) || [];
+      $("ipOtherL").hidden = $("ipItem").value !== "other"; $("ipBatchL").hidden = !list.length;
+      $("ipBatch").innerHTML = `<option value="">Not recorded</option>` + list.map((b) => `<option value="${esc(b.batch_id)}" ${b.batch_id === cur.batch_id ? "selected" : ""}>${esc(batchLabel(b))}</option>`).join("");
+      if (!cur.batch_id && list.length) { const firstGood = list.find((b) => b.state !== "expired"); if (firstGood) $("ipBatch").value = firstGood.batch_id; }
+      if (it && !$("ipUnit").value) $("ipUnit").value = /vial|unit/i.test(it.unit + it.name) && /toxin/i.test(it.name) ? "units" : /syringe|ml/i.test(it.unit) ? "ml" : ""; };
+    let removed = false;
+    const r = await formSheet(i === null ? `Point ${injDraft.points.length + 1}` : `Point ${i + 1}`, html, i === null ? "Add point" : "Save", async () => {
+      const id = $("ipItem").value, it = prods.find((x) => x.item_id === id), b = it && (it.batches || []).find((x) => x.batch_id === $("ipBatch").value);
+      if (!id) throw new Error("Choose the product.");
+      if (id === "other" && !$("ipOther").value.trim()) throw new Error("Type the product name.");
+      const amt = $("ipAmt").value.trim(); if (amt && !(Number(amt) >= 0)) throw new Error("Amount must be a number.");
+      return { x: cur.x, y: cur.y, item_id: it ? it.item_id : undefined, product: it ? it.name : $("ipOther").value.trim(),
+        batch_id: b ? b.batch_id : undefined, batch_no: b ? b.batch_no || "" : undefined, expiry: b ? b.expiry_label || "" : undefined,
+        amount: amt === "" ? undefined : Number(amt), unit: $("ipUnit").value.trim() || undefined, depth: $("ipDepth").value.trim() || undefined, note: $("ipNote").value.trim() || undefined };
+    }, (box) => { fillBatches(); $("ipItem").onchange = () => { cur.batch_id = ""; fillBatches(); };
+      if ($("ipDel")) $("ipDel").onclick = () => { removed = true; $("fsNo").click(); }; });
+    if (removed) { injDraft.points.splice(i, 1); injDraft.dirty = true; drawRecord(); return; }
+    if (!r) return;
+    if (i === null) injDraft.points.push(r); else injDraft.points[i] = r;
+    injLast = { item_id: r.item_id, product: r.product, batch_id: r.batch_id, unit: r.unit, amount: r.amount, depth: r.depth };
+    injDraft.dirty = true; drawRecord();
+  }
+  function bindInjections() {
+    const face = $("injFace");
+    if (face) face.addEventListener("click", (e) => {
+      const pt = e.target.closest("[data-pt]"); if (pt) return injPointSheet(Number(pt.dataset.pt));
+      const r = face.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      if (x < 0 || x > 1 || y < 0 || y > 1) return;
+      injPointSheet(null, { x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000 });
+    });
+    document.querySelectorAll("[data-ptrow]").forEach((tr) => tr.onclick = () => injPointSheet(Number(tr.dataset.ptrow)));
+    if ($("injNote")) $("injNote").oninput = () => { injDraft.note = $("injNote").value; if (!injDraft.dirty) { injDraft.dirty = true; $("injSave").disabled = false; } };
+    if ($("injClear")) $("injClear").onclick = async () => { if (await confirmSheet("Remove all points?", "This clears today's chart. It isn't saved until you press Save chart.", "Remove all")) { injDraft.points = []; injDraft.dirty = true; drawRecord(); } };
+    document.querySelectorAll("[data-injcopy]").forEach((b) => b.onclick = () => { const c = inj.history.find((x) => x.chart_id === b.dataset.injcopy);
+      injDraft.points = c.points.map((p) => ({ ...p, batch_id: undefined, batch_no: undefined, expiry: undefined })); injDraft.dirty = true; drawRecord();
+      toast("Copied. Check each point and choose today's batches, then save."); });
+    if ($("injSave")) $("injSave").onclick = async () => { $("injSave").disabled = true;
+      try { const r = await api("doctor_procedure_save", { ...recRef, injection_points: injDraft.points, note: injDraft.note });
+        inj.today = r.chart; injDraft = { points: JSON.parse(JSON.stringify(r.chart.points)), note: r.chart.note || "", dirty: false }; toast("Chart saved."); drawRecord(); }
+      catch (e) { if (e.message !== "auth") toast(e.message); $("injSave").disabled = false; } };
   }
 
   // ---- Procedure checklist ----
@@ -1400,6 +1543,7 @@
       });
       document.querySelectorAll("[data-padd]").forEach((sel) => sel.onchange = () => { if (!sel.value) return; const l = chargeDraft[+sel.dataset.padd];
         (l.products = l.products || []).push({ item_id: sel.value, qty: 1 }); drawRecord(); });
+      document.querySelectorAll("[data-pb]").forEach((sel) => sel.onchange = () => { const [a, b] = sel.dataset.pb.split(":").map(Number); chargeDraft[a].products[b].batch_id = sel.value; });
       document.querySelectorAll("[data-pq]").forEach((inp) => inp.onchange = () => { const [a, b] = inp.dataset.pq.split(":").map(Number); chargeDraft[a].products[b].qty = Number(inp.value) || 0; });
       document.querySelectorAll("[data-prm]").forEach((b) => b.onclick = () => { const [x, y] = b.dataset.prm.split(":").map(Number); chargeDraft[x].products.splice(y, 1); drawRecord(); });
       document.querySelectorAll("[data-pkg]").forEach((cb) => cb.onchange = () => { const l = chargeDraft[+cb.dataset.pkg];
@@ -1414,6 +1558,7 @@
   function bindRecord() {
     bindCare();
     if ($("planNew")) $("planNew").onclick = () => planSheet(null);
+    if ($("ptPhotos")) $("ptPhotos").onclick = () => { tab = "photos"; drawRecord(); };
     document.querySelectorAll("[data-plan]").forEach((b) => b.onclick = () => planSheet(rec.plans.find((x) => x.plan_id === b.dataset.plan)));
     if ($("sumPdf")) $("sumPdf").onclick = async () => {
       const w = window.open("", "_blank");
@@ -1427,6 +1572,7 @@
       catch (e) { if (w) w.close(); if (e.message !== "auth") toast(e.message); }
     });
     bindProcedure();
+    bindInjections();
     if ($("shootBtn")) $("shootBtn").onclick = () => { $("camera").value = ""; $("camera").click(); };
     if ($("pickBtn")) $("pickBtn").onclick = () => { $("gallery").value = ""; $("gallery").click(); };
     if ($("compareBtn")) $("compareBtn").onclick = () => { picking = true; picked = []; drawRecord(); };

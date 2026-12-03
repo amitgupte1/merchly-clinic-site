@@ -1934,12 +1934,21 @@
     const S = data.stock, low = S.items.filter((i) => i.low);
     $("main").innerHTML = `<div class="page-head"><h2>Stock</h2><p>Doctors record what they use on each treatment, so stock goes down by itself. Add deliveries here, give supplies to staff, and correct the count after a physical check.</p>
         ${S.is_admin ? `<button class="btn quiet" id="stNew" style="margin-left:auto">Add an item</button>` : ""}</div>
+      ${(S.expiring || []).length ? `<div class="card" style="border-left:6px solid var(--amber);margin-bottom:16px"><strong>Expired or expiring within 60 days: ${S.expiring.length} batch${S.expiring.length > 1 ? "es" : ""}</strong>
+        <table style="margin-top:8px"><tbody>${S.expiring.map((x) => `<tr><td>${esc(x.item)}<div class="sub">Batch ${esc(x.batch_no || "not recorded")}</div></td>
+          <td style="white-space:nowrap">${qn(x.qty)} ${esc(x.unit)}</td>
+          <td style="white-space:nowrap">${Number(x.days_left) < 0 ? `<span class="tag bad">Expired ${esc(x.expiry)}</span>` : `<span class="tag warn">Expires ${esc(x.expiry)}</span><div class="sub">${x.days_left} day${x.days_left == 1 ? "" : "s"} left</div>`}</td>
+          <td style="text-align:right">${Number(x.days_left) < 0 ? `<button class="btn quiet small" data-stwo="${esc(x.batch_id)}" data-item="${esc(x.item_id)}">Throw away</button>` : ""}</td></tr>`).join("")}</tbody></table>
+        <div class="sub" style="margin-top:6px">Stock is used from the batch that expires first, so these go out before newer ones.</div></div>` : ""}
       ${low.length ? `<div class="card" style="border-left:6px solid var(--alert);margin-bottom:16px"><strong>Low on stock: ${low.length} item${low.length > 1 ? "s" : ""}</strong>
         <div class="sub" style="margin-top:4px">${low.map((i) => `${esc(i.name)} (${qn(i.qty)} ${esc(i.unit)} left)`).join(" · ")}</div></div>` : ""}
       <table><thead><tr><th>Item</th><th>In stock</th><th></th></tr></thead><tbody>${S.items.map((i) => `<tr>
         <td><strong>${esc(i.name)}</strong><div class="sub">${esc(i.category || "")}</div></td>
         <td style="white-space:nowrap"><strong style="${i.low ? "color:var(--alert)" : ""}">${qn(i.qty)}</strong> ${esc(i.unit)}${i.low ? ` <span class="tag bad">Low</span>` : ""}
-          <div class="sub">Reorder at ${qn(i.reorder_level)}</div></td>
+          <div class="sub">Reorder at ${qn(i.reorder_level)}</div>
+          ${(i.batches || []).length ? `<details style="margin-top:4px"><summary class="sub" style="cursor:pointer">${i.batches.length} batch${i.batches.length > 1 ? "es" : ""}${Number(i.expired_qty) ? ` · <span style="color:var(--alert)">${qn(i.expired_qty)} expired</span>` : Number(i.expiring_qty) ? ` · <span style="color:var(--amber)">${qn(i.expiring_qty)} expiring soon</span>` : ""}</summary>
+            <div class="sub" style="margin-top:4px;white-space:normal">${i.batches.map((b) => `${esc(b.batch_no || "No batch no.")}: ${qn(b.qty)}${b.expiry_label ? ` · exp ${esc(b.expiry_label)}` : ""}${b.state === "expired" ? " (expired)" : ""}`).join("<br>")}
+              ${Number(i.unbatched) ? `<br>No batch recorded: ${qn(i.unbatched)}` : ""}</div></details>` : ""}</td>
         <td style="white-space:nowrap"><button class="btn small" data-stbuy="${esc(i.item_id)}">Delivery arrived</button>
           <button class="btn quiet small" data-stissue="${esc(i.item_id)}" ${Number(i.qty) > 0 ? "" : "disabled"}>Give to staff</button>
           <button class="btn quiet small" data-stcount="${esc(i.item_id)}">Correct count</button>
@@ -1948,7 +1957,7 @@
       ${S.recent.length ? `<table><thead><tr><th>When</th><th>Item</th><th>Change</th><th>Details</th></tr></thead><tbody>${S.recent.map((m) => `<tr>
         <td style="white-space:nowrap">${esc(m.when)}</td><td>${esc(m.item)}</td>
         <td style="white-space:nowrap;font-weight:600;color:${m.change > 0 ? "var(--ok)" : "var(--ink)"}">${m.change > 0 ? "+" : "−"}${qn(Math.abs(m.change))} ${esc(m.unit)}</td>
-        <td>${esc(KIND[m.kind] || m.kind)}${m.to ? ` · to ${esc(m.to)}` : ""}${m.patient ? ` · ${esc(m.patient)}` : ""}${m.by ? ` · ${esc(m.by)}` : ""}${m.note ? `<div class="sub">${esc(m.note)}</div>` : ""}</td></tr>`).join("")}</tbody></table>`
+        <td>${esc(KIND[m.kind] || m.kind)}${m.to ? ` · to ${esc(m.to)}` : ""}${m.patient ? ` · ${esc(m.patient)}` : ""}${m.by ? ` · ${esc(m.by)}` : ""}${m.batches ? `<div class="sub">Batch ${esc(m.batches)}</div>` : ""}${m.note ? `<div class="sub">${esc(m.note)}</div>` : ""}</td></tr>`).join("")}</tbody></table>`
         : `<div class="empty">No changes yet.</div>`}`;
     const item = (id) => S.items.find((i) => i.item_id === id);
     const reload = async (r, msg) => { data.stock = r; closeSheet(); toast(msg); drawStock(); };
@@ -1956,9 +1965,17 @@
     document.querySelectorAll("[data-stbuy]").forEach((b) => b.onclick = () => { const i = item(b.dataset.stbuy);
       openSheet(`<h3>Delivery: ${esc(i.name)}</h3><p>Now ${qn(i.qty)} ${esc(i.unit)} in stock.</p>
         <label>How many ${esc(i.unit)} arrived<input type="number" id="stQ" min="0" step="any" inputmode="decimal"></label>
-        <label>Note (optional)<input type="text" id="stN" maxlength="200" placeholder="e.g. supplier invoice number, batch, expiry"></label>
+        <div class="two"><label>Batch no. (optional)<input type="text" id="stB" maxlength="40" placeholder="As printed on the pack"></label>
+          <label>Expiry date (optional)<input type="date" id="stE"></label></div>
+        <label>Note (optional)<input type="text" id="stN" maxlength="200" placeholder="e.g. supplier invoice number"></label>
         <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Add to stock</button></div>`,
-        () => go({ action: "purchase", item_id: i.item_id, qty: $("stQ").value, note: $("stN").value }, `Added. ${i.name} updated.`)); });
+        () => go({ action: "purchase", item_id: i.item_id, qty: $("stQ").value, note: $("stN").value, batch_no: $("stB").value, expiry: $("stE").value }, `Added. ${i.name} updated.`)); });
+    document.querySelectorAll("[data-stwo]").forEach((b) => b.onclick = () => { const i = item(b.dataset.item), bt = (i.batches || []).find((x) => x.batch_id === b.dataset.stwo);
+      if (!bt) return;
+      openSheet(`<h3>Throw away expired stock?</h3><p>${esc(i.name)}, batch ${esc(bt.batch_no || "not recorded")}, expired ${esc(bt.expiry_label)}: ${qn(bt.qty)} ${esc(i.unit)}. This takes it off stock.</p>
+        <label>How many ${esc(i.unit)}<input type="number" id="stQ" min="0" step="any" value="${esc(bt.qty)}"></label>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Throw away</button></div>`,
+        () => go({ action: "expired", item_id: i.item_id, qty: $("stQ").value, batch_id: bt.batch_id, note: `Expired batch ${bt.batch_no || ""}`.trim() }, "Expired stock removed.")); });
     document.querySelectorAll("[data-stissue]").forEach((b) => b.onclick = () => { const i = item(b.dataset.stissue);
       openSheet(`<h3>Give out: ${esc(i.name)}</h3><p>${qn(i.qty)} ${esc(i.unit)} in stock. This takes them off stock and records who has them.</p>
         <div class="two"><label>To<select id="stTo"><option value="">Choose a person…</option>${(S.staff || []).map((x) => `<option value="${esc(x.staff_id)}">${esc(x.name)}</option>`).join("")}</select></label>
@@ -2727,13 +2744,16 @@
   }
   function receiveSheet(o) {
     openSheet(`<h3>Goods arrived: ${esc(o.number)}</h3><p>${esc(o.vendor)}. Enter what actually came; it's added to stock.</p>
-      ${o.lines.map((l, k) => `<div style="display:grid;grid-template-columns:1fr 100px 120px;gap:8px;align-items:end;margin-bottom:6px"><span>${esc(l.name)}<div class="sub">ordered ${qty(l.qty)}, arrived so far ${qty(l.qty_received)}</div></span>
+      ${o.lines.map((l, k) => `<div style="display:grid;grid-template-columns:1fr 90px 110px;gap:8px;align-items:end;margin-bottom:4px"><span>${esc(l.name)}<div class="sub">ordered ${qty(l.qty)}, arrived so far ${qty(l.qty_received)}</div></span>
         <label style="margin:0">Arrived<input type="number" min="0" data-rq="${k}" value="${Math.max(0, Number(l.qty) - Number(l.qty_received))}"></label>
-        <label style="margin:0">Cost each ₹<input type="number" min="0" step="0.01" data-rc="${k}" value="${esc(l.cost ?? "")}"></label></div>`).join("")}
+        <label style="margin:0">Cost each ₹<input type="number" min="0" step="0.01" data-rc="${k}" value="${esc(l.cost ?? "")}"></label></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px"><label style="margin:0">Batch no. (optional)<input data-rb="${k}" maxlength="40"></label>
+          <label style="margin:0">Expiry (optional)<input type="date" data-re="${k}"></label></div>`).join("")}
       <label>Vendor's bill number (optional)<input id="rcBill" maxlength="60" value="${esc(o.vendor_bill_no || "")}"></label>
       <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Add to stock</button></div>`,
       () => submit("desk_po_receive", { po_id: o.po_id, vendor_bill_no: $("rcBill").value,
-        lines: o.lines.map((l, k) => ({ item_id: l.item_id, qty: document.querySelector(`[data-rq="${k}"]`).value, cost: document.querySelector(`[data-rc="${k}"]`).value })) },
+        lines: o.lines.map((l, k) => ({ item_id: l.item_id, qty: document.querySelector(`[data-rq="${k}"]`).value, cost: document.querySelector(`[data-rc="${k}"]`).value,
+          batch_no: document.querySelector(`[data-rb="${k}"]`).value, expiry: document.querySelector(`[data-re="${k}"]`).value })) },
         (r) => r.status === "received" ? "Everything arrived and is in stock." : "Added to stock. The rest of the order is still open."));
   }
 

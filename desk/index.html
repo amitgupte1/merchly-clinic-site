@@ -338,7 +338,7 @@
     if (r.status === 401) { showLock("device"); throw new Error("device"); }
     if (!j.ok) {
       if (j.error?.code === "SIGNED_OUT") { lockNow(true); throw new Error("locked"); }
-      throw new Error(j.error?.message || "Something went wrong. Try again.");
+      const err = new Error(j.error?.message || "Something went wrong. Try again."); err.code = j.error?.code; throw err;
     }
     return j.result;
   }
@@ -541,7 +541,7 @@
       lastEmergencies = t.alerts_emergency;
       if (tab === "today") drawToday();
       if (tab === "alerts") { data.alerts = await api("desk_alerts"); drawAlerts(); }
-      if (tab === "billing") { data.billing = await api("desk_billing"); drawBilling(); }
+      if (tab === "billing") { data.billing = await api("desk_billing"); data.advances = await api("desk_advances").catch(() => null); drawBilling(); }
       if (tab === "move") { data.move = await api("desk_to_move"); drawMove(); }
       if (tab === "quotes" && !qEdit) { data.quotes = await api("desk_quotes"); drawQuotes(); }
       if (tab === "doctors" && !quiet) { data.doctors = await api("desk_doctors"); drawDoctors(); }
@@ -554,7 +554,7 @@
       if (tab === "petty" && !quiet) { data.petty = await api("desk_petty", { month: pettyMonth }); drawPetty(); }
       if (tab === "stock" && !quiet) { data.stock = await api("desk_stock"); drawStock(); }
       if (tab === "reports" && !quiet) await loadReports();
-      if (tab === "treatments" && !quiet) { data.trAdmin = await api("desk_treatments_admin"); drawTreatments(); }
+      if (tab === "treatments" && !quiet) { data.trAdmin = await api("desk_treatments_admin"); data.res = await api("desk_resources").catch(() => null); drawTreatments(); }
       if (tab === "bills" && !quiet) await loadBills();
       if (tab === "dayend" && !quiet) await loadDayEnd();
       if (tab === "pharmacy" && !quiet) { data.ph = await api("desk_pharmacy"); drawPharmacy(); }
@@ -653,6 +653,7 @@
     let sub = 0, gst = 0; v.lines.forEach((l) => { const net = l.quantity * l.unit_price * (1 - disc / 100); sub += net; gst += net * l.gst_rate / 100; });
     return { sub, gst, total: Math.round((sub + gst) * 100) / 100, off: v.subtotal - sub };
   }
+  let lastSp = "";
   function drawBilling() {
     const B = data.billing;
     const ready = B.ready.map((v) => `<div class="card" data-visit="${esc(v.visit_id)}">
@@ -665,16 +666,27 @@
           <button class="btn" data-make="${esc(v.visit_id)}">Make bill</button></div></div>`).join("");
     const bills = B.bills.map((b) => `<tr><td><strong>${esc(b.patient)}</strong><div class="sub">${esc(b.number || "")} · ${esc(b.issued)}</div></td>
         <td>${esc(b.items || "")}</td><td style="white-space:nowrap">${rupees(b.total)}${Number(b.paid) > 0 && b.status !== "paid" ? `<div class="sub">${rupees(b.paid)} paid</div>` : ""}</td>
-        <td><span class="tag ${BILL[b.status]?.[1] || ""}">${esc(BILL[b.status]?.[0] || b.status)}</span>${b.paid_by ? `<div class="sub">${esc(b.paid_by.replace("Upi", "UPI"))}</div>` : ""}</td>
-        <td style="white-space:nowrap">${["unpaid", "partially_paid"].includes(b.status) ? `<button class="btn small" data-pay="${esc(b.invoice_id)}" data-due="${esc(b.due)}" data-name="${esc(b.patient)}" data-number="${esc(b.number)}">Record payment</button>
+        <td><span class="tag ${BILL[b.status]?.[1] || ""}">${esc(BILL[b.status]?.[0] || b.status)}</span>${b.paid_by ? `<div class="sub">${esc(b.paid_by)}</div>` : ""}
+          <div class="sub"><button class="linkbtn" data-sp="${esc(b.invoice_id)}">${b.salesperson ? `Sold by ${esc(b.salesperson)}` : "Add salesperson"}</button></div></td>
+        <td style="white-space:nowrap">${["unpaid", "partially_paid"].includes(b.status) ? `${Number(b.advance) > 0 ? `<button class="btn small" data-adv="${esc(b.invoice_id)}">Use advance (${rupees(b.advance)})</button> ` : ""}<button class="btn small${Number(b.advance) > 0 ? " quiet" : ""}" data-pay="${esc(b.invoice_id)}" data-due="${esc(b.due)}" data-name="${esc(b.patient)}" data-number="${esc(b.number)}">Record payment</button>
           <button class="btn quiet small" data-link="${esc(b.invoice_id)}" data-name="${esc(b.patient)}">Payment link</button>` : ""}
           <button class="btn quiet small" data-billpdf="${esc(b.invoice_id)}">PDF</button>
           ${b.status === "paid" ? `<button class="btn quiet small" data-billsend="${esc(b.invoice_id)}" data-name="${esc(b.patient)}" data-number="${esc(b.number)}">Send PDF</button>` : ""}</td></tr>`).join("");
-    $("main").innerHTML = `<div class="page-head"><h2>Billing</h2><p>Doctors send treatments from their app. Make the bill, then record the payment.</p></div>
+    const adv = data.advances || { holders: [], recent: [] };
+    $("main").innerHTML = `<div class="page-head"><h2>Billing</h2><p>Doctors send treatments from their app. Make the bill, then record the payment.</p>
+        <button class="btn quiet" id="advTake" style="margin-left:auto">Take an advance</button></div>
       <h3 class="subhead">Ready to bill</h3>${ready ? `<div class="cards">${ready}</div>` : `<div class="empty">Nothing waiting. Bills appear here when a doctor sends a patient's treatments.</div>`}
       ${B.with_doctor.length ? `<p style="color:var(--muted);margin:12px 0 0">Doctor still adding treatments: ${B.with_doctor.map((w) => `${esc(w.token)} ${esc(w.patient)}`).join(", ")}</p>` : ""}
       <h3 class="subhead" style="margin-top:26px">Bills</h3>${bills ? `<table><thead><tr><th>Patient</th><th>Treatments</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>${bills}</tbody></table>`
-        : `<div class="empty">No bills in the last 2 days.</div>`}`;
+        : `<div class="empty">No bills in the last 2 days.</div>`}
+      <h3 class="subhead" style="margin-top:26px">Advances held</h3>
+      ${adv.holders.length ? `<table><thead><tr><th>Patient</th><th>Since</th><th style="text-align:right">Balance</th><th></th></tr></thead><tbody>${adv.holders.map((h) => `<tr><td><strong>${esc(h.patient)}</strong><div class="sub">${esc(h.phone || "")}${h.code ? ` · ${esc(h.code)}` : ""}</div></td>
+          <td>${esc(h.since)}</td><td style="text-align:right"><strong>${rupees(h.balance)}</strong></td>
+          <td style="white-space:nowrap">${adv.is_admin ? `<button class="btn quiet small" data-advref="${esc(h.patient_id)}" data-bal="${esc(h.balance)}" data-name="${esc(h.patient)}">Give back</button>` : ""}</td></tr>`).join("")}</tbody></table>
+        <p class="sub" style="margin:6px 0 0">When a bill is made for one of these patients, use "Use advance" to take it from their balance.</p>`
+        : `<div class="empty">No patient has an advance right now. Use "Take an advance" when a patient pays before treatment.</div>`}
+      ${adv.recent.length ? `<details style="margin-top:10px"><summary class="sub" style="cursor:pointer">Recent advance entries</summary><table style="margin-top:8px"><tbody>${adv.recent.slice(0, 20).map((x) => `<tr><td>${esc(x.when)}</td><td>${esc(x.patient)}</td>
+          <td>${esc({ deposit: "Taken", used: "Used on bill", refund: "Given back" }[x.kind] || x.kind)}${x.receipt ? ` · ${esc(x.receipt)}` : ""}${x.bill ? ` · ${esc(x.bill)}` : ""}</td><td>${esc(x.kind === "used" ? "" : x.method || "")}</td><td style="text-align:right">${rupees(x.amount)}</td></tr>`).join("")}</tbody></table></details>` : ""}`;
     const upd = (id) => { const v = B.ready.find((x) => x.visit_id === id), d = Math.min(100, Math.max(0, Number(document.querySelector(`[data-disc="${id}"]`).value) || 0)), t = billTotals(v, d);
       $(`sum-${id}`).innerHTML = `${d ? `<span>Discount −${rupees(t.off)}</span>` : ""}<span>GST ${rupees(t.gst)}</span><strong>Total ${rupees(t.total)}</strong>`; };
     B.ready.forEach((v) => upd(v.visit_id));
@@ -682,8 +694,9 @@
     document.querySelectorAll("[data-make]").forEach((b) => b.onclick = () => {
       const id = b.dataset.make, v = B.ready.find((x) => x.visit_id === id), d = Math.min(100, Math.max(0, Number(document.querySelector(`[data-disc="${id}"]`).value) || 0)), t = billTotals(v, d);
       openSheet(`<h3>Make the bill for ${esc(v.patient)}?</h3><p>${d ? `With ${d}% discount. ` : ""}Total ${rupees(t.total)} including GST. The bill gets its number now and can't be changed afterwards.</p>
+        <label>Salesperson (optional)<select id="fSp"><option value="">None</option>${(B.salespeople || []).map((x) => `<option value="${esc(x.staff_id)}" ${x.staff_id === lastSp ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
         <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Make bill</button></div>`,
-        () => submit("desk_bill_create", { visit_id: id, discount_pct: d }, (r) => `Bill ${r.number} made: ${rupees(r.total)}. Record the payment when they pay.`));
+        () => { lastSp = $("fSp").value; submit("desk_bill_create", { visit_id: id, discount_pct: d, salesperson_id: lastSp }, (r) => `Bill ${r.number} made: ${rupees(r.total)}. Record the payment when they pay.`); });
     });
     document.querySelectorAll("[data-link]").forEach((b) => b.onclick = () => openSheet(`<h3>Payment link for ${esc(b.dataset.name)}</h3>
       <p>For paying from home. At the desk, the clinic's own UPI QR or card machine costs less: Razorpay keeps about 2.36% of each payment.</p>
@@ -704,6 +717,43 @@
         } catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); if ($("fGo")) $("fGo").disabled = false; }
       }));
     document.querySelectorAll("[data-billpdf]").forEach((b) => b.onclick = () => openPdf("invoice", b.dataset.billpdf));
+    document.querySelectorAll("[data-adv]").forEach((b) => b.onclick = () => { const x = B.bills.find((i) => i.invoice_id === b.dataset.adv), use = Math.min(Number(x.advance), Number(x.due));
+      openSheet(`<h3>Use ${esc(x.patient)}'s advance?</h3><p>Bill ${esc(x.number)} · ${rupees(x.due)} due. Their advance: ${rupees(x.advance)}.</p>
+        <label>Take from the advance (₹)<input type="number" id="fAmt" min="1" step="1" max="${use}" value="${use}"></label>
+        <p class="sub">${use < Number(x.due) ? `${rupees(Number(x.due) - use)} will still be due; record that as a normal payment.` : `This pays the bill in full.`}</p>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Use advance</button></div>`,
+        () => submit("desk_advance_use", { invoice_id: x.invoice_id, amount: $("fAmt").value },
+          (r) => `${rupees(r.used)} taken from the advance.${Number(r.due) > 0 ? ` ${rupees(r.due)} still due.` : " Bill paid."} Advance left: ${rupees(r.balance)}.`)); });
+    document.querySelectorAll("[data-sp]").forEach((b) => b.onclick = () => { const x = B.bills.find((i) => i.invoice_id === b.dataset.sp);
+      openSheet(`<h3>Salesperson for bill ${esc(x.number)}</h3><label>Sold by<select id="fSp"><option value="">None</option>${(B.salespeople || []).map((p) => `<option value="${esc(p.staff_id)}" ${p.staff_id === x.salesperson_id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`,
+        () => submit("desk_bill_salesperson", { invoice_id: x.invoice_id, staff_id: $("fSp").value }, "Salesperson saved.")); });
+    document.querySelectorAll("[data-advref]").forEach((b) => b.onclick = () => openSheet(`<h3>Give back ${esc(b.dataset.name)}'s advance</h3><p>Balance: ${rupees(b.dataset.bal)}</p>
+      <div class="methods" role="radiogroup" aria-label="Paid back by">${[["cash", "Cash"], ["upi", "UPI"], ["bank", "Bank transfer"], ["card", "Card"]].map(([v, l], i) => `<label class="method"><input type="radio" name="fMethod" value="${v}" ${i === 0 ? "checked" : ""}> ${l}</label>`).join("")}</div>
+      <div class="two"><label>Amount (₹)<input type="number" id="fAmt" min="1" step="1" max="${esc(b.dataset.bal)}" value="${esc(b.dataset.bal)}"></label><label>Reference (optional)<input id="fRef" maxlength="100"></label></div>
+      <label>Why<input id="fNote" maxlength="300" placeholder="e.g. Treatment not going ahead"></label>
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Give back</button></div>`,
+      () => submit("desk_advance_refund", { patient_id: b.dataset.advref, amount: $("fAmt").value, method: document.querySelector('[name="fMethod"]:checked').value, reference: $("fRef").value, note: $("fNote").value },
+        (r) => `Recorded. Advance left: ${rupees(r.balance)}.`)));
+    $("advTake").onclick = () => { const st = { patient: null };
+      openSheet(`<h3>Take an advance</h3><p>Money paid before treatment, kept as credit for the patient's later bills. They get a receipt number.</p>
+        <label>Patient<input id="avQ" placeholder="Name, mobile number or patient ID" autocomplete="off"></label><div id="avWho" style="margin:6px 0 10px"></div>
+        <div class="methods" role="radiogroup" aria-label="Paid by">${[["upi", "UPI"], ["cash", "Cash"], ["card", "Card"], ["bank", "Bank transfer"]].map(([v, l], i) => `<label class="method"><input type="radio" name="fMethod" value="${v}" ${i === 0 ? "checked" : ""}> ${l}</label>`).join("")}</div>
+        <div class="two"><label>Amount (₹)<input type="number" id="fAmt" min="1" step="1"></label><label>Reference (optional)<input id="fRef" maxlength="100" placeholder="UPI or card reference"></label></div>
+        <label>For (optional)<input id="fNote" maxlength="300" placeholder="e.g. Laser package, 6 sessions"></label>
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Take advance</button></div>`,
+        () => { if (!st.patient) return showErr("Choose the patient.");
+          submit("desk_advance_take", { patient_id: st.patient.patient_id, amount: $("fAmt").value, method: document.querySelector('[name="fMethod"]:checked').value, reference: $("fRef").value, note: $("fNote").value },
+            (r) => `Advance taken. Receipt ${r.receipt}. ${r.patient}'s advance: ${rupees(r.balance)}.`); });
+      let tq = null;
+      const who = () => { if (!st.patient) { $("avQ").parentElement.hidden = false; return; }
+        $("avWho").innerHTML = `<div class="card" style="padding:8px 12px;display:flex;gap:10px;align-items:center"><span><strong>${esc(st.patient.name)}</strong> <span class="sub">${esc(st.patient.phone)} · ${esc(st.patient.code || "")}</span></span><span style="flex:1"></span><button type="button" class="btn quiet small" id="avCh">Change</button></div>`;
+        $("avQ").parentElement.hidden = true; $("avCh").onclick = () => { st.patient = null; $("avWho").innerHTML = ""; who(); $("avQ").focus(); }; };
+      $("avQ").oninput = () => { clearTimeout(tq); const q = $("avQ").value.trim(); if (q.length < 2) { $("avWho").innerHTML = ""; return; }
+        tq = setTimeout(async () => { try { const r = await api("desk_patient_find", { q });
+          $("avWho").innerHTML = r.patients.length ? `<div class="pick-list">${r.patients.map((x, i) => `<button type="button" data-pt="${i}"><strong>${esc(x.name)}</strong> <span class="sub">${esc(x.phone)} · ${esc(x.code || "")}</span></button>`).join("")}</div>` : `<span class="sub">No patient found. Add them first by booking or at the kiosk.</span>`;
+          $("avWho").querySelectorAll("[data-pt]").forEach((b) => b.onclick = () => { st.patient = r.patients[Number(b.dataset.pt)]; who(); }); } catch (e) { $("avWho").innerHTML = `<span class="sub">${esc(e.message)}</span>`; } }, 250); };
+      $("avQ").focus(); };
     document.querySelectorAll("[data-billsend]").forEach((b) => b.onclick = () => openSheet(`<h3>Send bill ${esc(b.dataset.number)} to ${esc(b.dataset.name)}?</h3>
       <p>They get the paid bill as a PDF on WhatsApp. Paid bills are sent automatically, so only resend if they ask for it again.</p>
       <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Send PDF</button></div>`,
@@ -1401,6 +1451,7 @@
   const A_STATUS = { tentative: ["Not confirmed yet", "warn"], confirmed: ["Confirmed", "good"], checked_in: ["Checked in", "good"],
     in_consultation: ["With the doctor", "good"], completed: ["Done", ""], cancelled: ["Cancelled", ""], no_show: ["Didn't come", "bad"] };
   const A_ARRIVAL = { on_the_way: "On the way", running_late: "Running late", not_coming: "Says they can't come" };
+  const resLine = (x) => (x.resources || []).length ? `<div class="sub">${x.resources.map((r) => `${esc(r.name)}${r.overlap ? ' <span style="color:var(--alert)">(double-booked)</span>' : ""}`).join(" · ")}</div>` : "";
   const aSource = (x) => x.source === "voice" ? (x.by_assistant ? "Booked by Sneha on a call" : "Booked on a call")
     : x.source === "whatsapp" ? "Booked on WhatsApp" : x.source === "kiosk" ? "Booked at the kiosk"
     : x.source === "tablet" ? "Booked by the doctor" : `Booked by the front desk${x.booked_by ? ` (${x.booked_by})` : ""}`;
@@ -1412,9 +1463,9 @@
       return `<tr${x.status === "cancelled" ? ' style="opacity:.55"' : ""}>
         <td style="white-space:nowrap"><strong>${esc(x.time)}</strong><div class="sub">to ${esc(x.ends)}</div></td>
         <td><strong>${esc(x.patient)}</strong>${x.is_test ? ` <span class="tag">Test</span>` : ""}<div class="sub">${esc(x.phone || "")}${x.code ? ` · ${esc(x.code)}` : ""}</div></td>
-        <td>${esc(x.service || "")}${x.note ? `<div class="sub">${esc(x.note)}</div>` : ""}</td>
+        <td>${esc(x.service || "")}${resLine(x)}${x.note ? `<div class="sub">${esc(x.note)}</div>` : ""}</td>
         <td><span class="tag ${st[1]}">${esc(st[0])}</span>${x.arrival && A_ARRIVAL[x.arrival] ? ` <span class="tag warn">${esc(A_ARRIVAL[x.arrival])}</span>` : ""}${x.to_move ? ` <span class="tag warn">Needs a new time</span>` : ""}
-          <div class="sub">${esc(aSource(x))} · ${esc(x.booked_on)}</div>${x.status === "cancelled" && x.cancel_reason ? `<div class="sub">${esc(x.cancel_reason)}</div>` : ""}</td>
+          ${x.hold_until && x.status === "tentative" ? `<div class="sub" style="color:var(--amber)">Held until ${esc(x.hold_until)}</div>` : ""}<div class="sub">${esc(aSource(x))} · ${esc(x.booked_on)}</div>${x.status === "cancelled" && x.cancel_reason ? `<div class="sub">${esc(x.cancel_reason)}</div>` : ""}</td>
         <td style="white-space:nowrap">${x.future && ["tentative", "confirmed"].includes(x.status) ? `${x.status === "tentative" ? `<button class="btn small" data-aconfirm="${esc(x.id)}">Confirm</button> ` : ""}<button class="btn quiet small" data-amove="${esc(x.id)}">Move</button> <button class="btn quiet small" data-acancel="${esc(x.id)}">Cancel</button>` : ""}</td></tr>`; };
     $("main").innerHTML = `<div class="page-head" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end"><div style="flex:1;min-width:260px"><h2>Appointments</h2><p>Every booking for the day, by doctor, including ones Sneha made on calls and ones made on WhatsApp.</p></div>
         <button class="btn" id="aBook">Book an appointment</button></div>
@@ -1424,12 +1475,12 @@
         <button class="btn ${day === isoAdd(A.today, 1) ? "" : "quiet"} small" data-aday="${isoAdd(A.today, 1)}">Tomorrow</button>
         <button class="btn quiet small" data-aday="${isoAdd(day, 1)}" aria-label="Next day">Next &rsaquo;</button>
         <label style="display:flex;gap:6px;align-items:center;margin:0">Go to<input type="date" id="aDate" value="${esc(day)}" style="width:auto"></label>
-        <span style="flex:1"></span><button class="chipb" data-aview="calendar" aria-pressed="${apptView === "calendar"}">Calendar</button><button class="chipb" data-aview="list" aria-pressed="${apptView === "list"}">List</button></div>
+        <span style="flex:1"></span><button class="chipb" data-aview="calendar" aria-pressed="${apptView === "calendar"}">By doctor</button>${(A.resources || []).length ? `<button class="chipb" data-aview="rooms" aria-pressed="${apptView === "rooms"}">By room</button>` : ""}<button class="chipb" data-aview="list" aria-pressed="${apptView === "list"}">List</button></div>
       <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:16px">${A.week.map((w) =>
         `<button class="card" data-aday="${esc(w.day)}" style="padding:8px 6px;text-align:center;cursor:pointer;${w.day === day ? "outline:2px solid var(--malachite);" : ""}">
           <div class="sub" style="margin:0">${esc(w.label)}</div><strong style="font-size:20px">${w.count}</strong></button>`).join("")}</div>
       <h3 style="margin:0 0 10px">${esc(A.label)} <span class="sub" style="font-weight:400">· ${total} booking${total === 1 ? "" : "s"}</span></h3>
-      ${apptView === "calendar" ? calendarHtml(A) : A.doctors.map((d) => `<div class="card" style="margin-bottom:14px">
+      ${apptView === "rooms" && (A.resources || []).length ? calendarHtml(A, true) : apptView !== "list" ? calendarHtml(A) : A.doctors.map((d) => `<div class="card" style="margin-bottom:14px">
           <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:8px"><strong style="font-size:18px">${esc(d.doctor)}</strong>${d.room ? `<span class="sub">${esc(d.room)}</span>` : ""}${d.away ? ` <span class="tag warn">Away this day</span>` : ""}</div>
           ${d.items.length ? `<table><thead><tr><th>Time</th><th>Patient</th><th>Treatment</th><th>Status</th><th></th></tr></thead><tbody>${d.items.map(row).join("")}</tbody></table>`
             : `<p class="sub" style="margin:0">No bookings.</p>`}</div>`).join("")}`;
@@ -1440,7 +1491,7 @@
     document.querySelectorAll("[data-aconfirm]").forEach((b) => b.onclick = () => confirmSheet(A.doctors.flatMap((d) => d.items).find((i) => i.id === b.dataset.aconfirm)));
     document.querySelectorAll(".cal .blk").forEach((b) => b.onclick = (e) => { e.stopPropagation(); apptDetail(A.doctors.flatMap((d) => d.items).find((i) => i.id === b.dataset.blk)); });
     document.querySelectorAll(".cal .col").forEach((c) => c.onclick = (e) => {
-      if (day < A.today) return;
+      if (day < A.today || !c.dataset.doc) return;
       const r = c.getBoundingClientRect(), min = CAL.from + Math.floor((e.clientY - r.top) / CAL.px / 15) * 15;
       bookSheet({ day, doctor_id: c.dataset.doc, time: `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}` });
     });
@@ -1466,7 +1517,20 @@
   const minLabel = (m) => { const h = Math.floor(m / 60), mm = m % 60; return `${(h + 11) % 12 + 1}${mm ? ":" + String(mm).padStart(2, "0") : ""} ${h < 12 ? "AM" : "PM"}`; };
   const istMin = (iso) => hm(new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }));
   const istTime = (iso) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).toUpperCase();
-  function calendarHtml(A) {
+  // Room or machine shown on a calendar block (by-doctor view); in the by-room view, the doctor instead.
+  function calRes(x, col) {
+    if (col && col.isRoom) return `<span class="sub" style="display:block">${esc(x.doctor || "")}${(x.resources || []).find((r) => r.id === col.id && r.overlap) ? " · double-booked" : ""}</span>`;
+    return (x.resources || []).length ? `<span class="sub" style="display:block">${x.resources.map((r) => esc(r.name) + (r.overlap ? " (double)" : "")).join(", ")}</span>` : "";
+  }
+  function calendarHtml(A0, byRoom) {
+    let A = A0;
+    if (byRoom) {
+      const all = A0.doctors.flatMap((d) => d.items.map((x) => ({ ...x, doctor: d.doctor })));
+      const hrs = A0.doctors.flatMap((d) => d.away ? [] : (d.hours || []));
+      A = { ...A0, doctors: A0.resources.filter((r) => r.active !== false).map((r) => ({ doctor: r.name, room: r.kind === "machine" ? "Machine" : "Room", doctor_id: "", isRoom: true, id: r.id, hours: hrs,
+        items: all.filter((x) => (x.resources || []).some((q) => q.id === r.id)) })) };
+      if (!A.doctors.length) A = A0;
+    }
     // The day runs from the earliest opening to the latest closing of any doctor (or any booking outside those hours).
     let from = 24 * 60, to = 0;
     A.doctors.forEach((d) => { (d.hours || []).forEach((w) => { from = Math.min(from, hm(w[0])); to = Math.max(to, hm(w[1])); });
@@ -1481,13 +1545,13 @@
       const open = (d.away ? [] : (d.hours || [])).map((w) => [hm(w[0]), hm(w[1])]).sort((a, b) => a[0] - b[0]);
       const off = []; let cur = CAL.from; open.forEach(([a, b]) => { if (a > cur) off.push([cur, a]); cur = Math.max(cur, b); }); if (cur < CAL.to) off.push([cur, CAL.to]);
       const live = d.items.filter((x) => x.status !== "cancelled"), gone = d.items.filter((x) => x.status === "cancelled");
-      return `<div class="col" data-doc="${esc(d.doctor_id)}" style="height:${H}px" title="Click a free time to book with ${esc(d.doctor)}">
+      return `<div class="col" data-doc="${esc(d.doctor_id || "")}" style="height:${H}px" title="${d.isRoom ? `Bookings using ${esc(d.doctor)}` : `Click a free time to book with ${esc(d.doctor)}`}">
         ${off.map(([a, b]) => `<div class="off" style="top:${y(a)}px;height:${(b - a) * CAL.px}px"></div>`).join("")}
         ${hours.map((m) => `<div class="hr" style="top:${y(m)}px"></div>`).join("")}
         ${nowMin >= CAL.from && nowMin <= CAL.to ? `<div class="now" style="top:${y(nowMin)}px"></div>` : ""}
         ${[...gone, ...live].map((x) => `<button class="blk ${esc(x.status)}" data-blk="${esc(x.id)}" style="top:${y(x.start_min)}px;height:${Math.max(22, (x.end_min - x.start_min) * CAL.px - 2)}px"
             aria-label="${esc(`${x.time}, ${x.patient}, ${x.service || ""}, ${(A_STATUS[x.status] || [x.status])[0]}`)}">
-            <strong>${esc(x.patient)}${x.is_test ? " (test)" : ""}</strong>${esc(x.time)} · ${esc(x.service || "")}</button>`).join("")}</div>`;
+            <strong>${esc(x.patient)}${x.is_test ? " (test)" : ""}</strong>${esc(x.time)} · ${esc(x.service || "")}${calRes(x, d)}</button>`).join("")}</div>`;
     };
     return `<div class="cal" style="grid-template-columns:64px repeat(${A.doctors.length},minmax(180px,1fr))">
         <div class="timeh"></div>${A.doctors.map((d) => `<div class="colh">${esc(d.doctor)}${d.room ? ` <span class="sub">${esc(d.room)}</span>` : ""}${d.away ? ` <span class="tag warn">Away</span>` : ""}</div>`).join("")}
@@ -1496,13 +1560,14 @@
       <div class="legend"><span><i style="background:var(--ok-bg);border-color:#9CCBB1"></i>Confirmed</span><span><i style="background:var(--amber-bg);border-color:#E6C48A;border-style:dashed"></i>Not confirmed yet</span>
         <span><i style="background:#E3ECFA;border-color:#A9C0E8"></i>Checked in</span><span><i style="background:#F1F3F2;border-color:var(--line)"></i>Done</span>
         <span><i style="background:var(--alert-bg);border-color:#E7B0A6"></i>Didn't come</span><span><i style="background:#fff;border-color:var(--line)"></i>Cancelled</span>
-        <span>Click a free time in a doctor's column to book it. Shaded times are outside the doctor's hours.</span></div>`;
+        <span>${byRoom ? "Each column is a room or machine. Shaded times are outside clinic hours." : "Click a free time in a doctor's column to book it. Shaded times are outside the doctor's hours."}</span></div>`;
   }
   function apptDetail(x) {
     if (!x) return;
     const st = A_STATUS[x.status] || [x.status, ""], live = x.future && ["tentative", "confirmed"].includes(x.status);
     openSheet(`<h3>${esc(x.patient)}</h3>
-      <p>${esc(x.service || "")} · ${esc(data.appts.label)}, ${esc(x.time)} to ${esc(x.ends)}<br>${esc(x.phone || "")}${x.code ? ` · ${esc(x.code)}` : ""}</p>
+      <p>${esc(x.service || "")} · ${esc(data.appts.label)}, ${esc(x.time)} to ${esc(x.ends)}<br>${esc(x.phone || "")}${x.code ? ` · ${esc(x.code)}` : ""}</p>${resLine(x)}
+      ${x.hold_until && x.status === "tentative" ? `<p class="sub" style="color:var(--amber)">Pencilled in. Held until ${esc(x.hold_until)}; if it isn't confirmed by then, the slot is freed.</p>` : ""}
       <p><span class="tag ${st[1]}">${esc(st[0])}</span>${x.arrival && A_ARRIVAL[x.arrival] ? ` <span class="tag warn">${esc(A_ARRIVAL[x.arrival])}</span>` : ""}${x.to_move ? ` <span class="tag warn">Needs a new time</span>` : ""}</p>
       <p class="sub">${esc(aSource(x))} · ${esc(x.booked_on)}${x.note ? `<br>Note: ${esc(x.note)}` : ""}${x.status === "cancelled" && x.cancel_reason ? `<br>${esc(x.cancel_reason)}` : ""}</p>
       <div class="acts" style="display:flex;flex-wrap:wrap;gap:8px">${live ? `${x.status === "tentative" ? `<button class="btn" id="dConfirm">Confirm</button>` : ""}
@@ -1542,6 +1607,8 @@
       el.querySelectorAll("[data-slot]").forEach((b) => b.onclick = () => { st.pick = r.slots[Number(b.dataset.slot)]; el.querySelectorAll("[data-slot]").forEach((o) => o.setAttribute("aria-pressed", String(o === b))); });
     } catch (e) { el.innerHTML = `<span class="sub">${esc(e.message)}</span>`; }
   }
+  // Book or move; if a room or machine is already taken, offer "Book anyway" (shown as double-booked).
+  function bookWithRooms(action, args, st, msg) { return submit(action, args, msg, st); }
   function bookSheet(pre) {
     const A = data.appts, st = { day: pre.day, doctor_id: pre.doctor_id || "", want: pre.time || "", service_id: "", patient: null, isNew: false, pick: null };
     openSheet(`<h3>Book an appointment</h3>
@@ -1558,16 +1625,19 @@
       <label>Day<input type="date" id="bkDay" value="${esc(st.day)}" min="${esc(A.today)}"></label>
       <p class="sub" style="margin:10px 0 6px">Free times</p><div class="slots" id="bkSlots"><span class="sub">Choose the treatment and day.</span></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="chipb" data-bst="confirmed" aria-pressed="true">Confirmed</button><button type="button" class="chipb" data-bst="tentative" aria-pressed="false">Pencil in (not confirmed yet)</button></div>
+      <label id="bkHoldL" hidden style="margin-top:10px">Hold the slot for<select id="bkHold"><option value="">Until I confirm or cancel it</option><option value="2">2 hours</option><option value="6">6 hours</option><option value="24" selected>1 day</option><option value="48">2 days</option><option value="168">1 week</option></select>
+        <span class="sub" style="display:block">If it isn't confirmed by then, the slot is freed for others.</span></label>
       <label style="margin-top:10px">Note (optional)<input id="bkNote" maxlength="300" placeholder="e.g. Wants evening slots, first visit"></label>
       <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="bkWa" checked style="width:20px;height:20px"> Send the WhatsApp confirmation (confirmed bookings only)</label>
       <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Book</button></div>`, async () => {
         if (!st.patient && !st.isNew) return showErr("Choose the patient, or add a new one.");
         if (!st.pick) return showErr("Choose a free time.");
         const status = document.querySelector('[data-bst][aria-pressed="true"]').dataset.bst;
-        const args = { service_id: st.service_id, provider_id: st.pick.provider_id, starts_at: st.pick.starts_at, status, notes: $("bkNote").value, send_whatsapp: $("bkWa").checked };
+        const args = { service_id: st.service_id, provider_id: st.pick.provider_id, starts_at: st.pick.starts_at, status, notes: $("bkNote").value, send_whatsapp: $("bkWa").checked,
+          hold_hours: status === "tentative" ? $("bkHold").value : "", book_anyway: !!st.anyway };
         if (st.patient) args.patient_id = st.patient.patient_id;
         else { const c = $("bkCons").checked; args.new_patient = { name: $("bkName").value, phone: $("bkPhone").value, dob: $("bkDob").value, language: $("bkLang").value, whatsapp: c, calls: c }; }
-        await submit("desk_book", args, (r) => `Booked: ${r.patient}, ${r.when}.${r.whatsapp ? " WhatsApp confirmation sent." : ""}`);
+        await bookWithRooms("desk_book", args, st, (r) => r.hold_until ? `Pencilled in: ${r.patient}, ${r.when}. Held until ${r.hold_until}.` : `Booked: ${r.patient}, ${r.when}.${r.whatsapp ? " WhatsApp confirmation sent." : ""}`);
         if (tab === "appts" && st.day !== apptDay) loadAppts(st.day).catch(() => {});
       });
     const slots = () => loadSlots(st, $("bkSlots"));
@@ -1590,7 +1660,8 @@
     $("bkSvc").onchange = () => { st.service_id = $("bkSvc").value; st.pick = null; slots(); };
     $("bkDoc").onchange = () => { st.doctor_id = $("bkDoc").value; st.pick = null; slots(); };
     $("bkDay").onchange = () => { st.day = $("bkDay").value; st.want = ""; st.pick = null; slots(); };
-    document.querySelectorAll("[data-bst]").forEach((b) => b.onclick = () => document.querySelectorAll("[data-bst]").forEach((o) => o.setAttribute("aria-pressed", String(o === b))));
+    document.querySelectorAll("[data-bst]").forEach((b) => b.onclick = () => { document.querySelectorAll("[data-bst]").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+      $("bkHoldL").hidden = b.dataset.bst !== "tentative"; });
     $("bkQ").focus();
   }
   function moveSheet(x) {
@@ -1605,7 +1676,7 @@
       <p class="sub">The reminders move to the new time.</p>
       <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Back</button><button class="btn" id="fGo">Move booking</button></div>`, () => {
         if (!st.pick) return showErr("Choose a free time.");
-        submit("desk_appointment_move", { id: x.id, starts_at: st.pick.starts_at, provider_id: st.pick.provider_id, send_whatsapp: $("mvWa").checked }, (r) => `Moved to ${r.when}.`);
+        bookWithRooms("desk_appointment_move", { id: x.id, starts_at: st.pick.starts_at, provider_id: st.pick.provider_id, send_whatsapp: $("mvWa").checked, book_anyway: !!st.anyway }, st, (r) => `Moved to ${r.when}.`);
       });
     const slots = () => loadSlots(st, $("mvSlots"));
     $("mvDay").onchange = () => { st.day = $("mvDay").value; st.pick = null; slots(); };
@@ -2016,6 +2087,42 @@
 
   // ---------- Treatments (admin): course reminders, aftercare, review link ----------
   const AFS = { none: ["No aftercare", ""], draft: ["Draft, not sent", "warn"], approved: ["Approved, sent to patients", "good"] };
+  // Rooms and machines: what exists, and what each treatment needs. Bookings then can't double up on them.
+  function resCard() {
+    const R = data.res; if (!R) return "";
+    const rooms = R.resources.filter((r) => r.kind === "room"), machines = R.resources.filter((r) => r.kind === "machine"), adm = R.is_admin;
+    const list = (arr, empty) => arr.length ? arr.map((r) => `<span class="tag ${r.active ? "" : "warn"}" style="margin:0 6px 6px 0;display:inline-flex;gap:6px;align-items:center">${esc(r.name)}${r.active ? "" : " (not in use)"}
+        ${adm ? `<button class="linkbtn" data-resed="${esc(r.id)}">Edit</button>` : ""}</span>`).join("") : `<span class="sub">${empty}</span>`;
+    const mName = (id) => (machines.find((m) => m.id === id) || {}).name;
+    return `<div class="card" style="margin-bottom:18px"><h3 style="margin:0 0 6px">Rooms and machines</h3>
+      <p style="margin:0 0 10px;color:var(--muted)">If a treatment needs a room or a machine, a slot is only offered when one is free, so two bookings can't use the same laser at the same time.</p>
+      <div style="margin-bottom:6px"><strong>Rooms</strong></div><div>${list(rooms, "No rooms added.")}</div>
+      <div style="margin:10px 0 6px"><strong>Machines</strong></div><div>${list(machines, "No machines added.")}</div>
+      ${adm ? `<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn quiet small" data-resadd="room">Add a room</button><button class="btn quiet small" data-resadd="machine">Add a machine</button></div>` : ""}
+      ${R.resources.length ? `<details style="margin-top:14px"><summary style="cursor:pointer"><strong>What each treatment needs</strong></summary><table style="margin-top:8px"><thead><tr><th>Treatment</th><th>Needs</th><th></th></tr></thead><tbody>
+        ${R.services.map((v) => `<tr><td>${esc(v.name)}</td><td>${[v.room ? "A room" : "", ...v.machines.map(mName).filter(Boolean)].filter(Boolean).map(esc).join(", ") || `<span class="sub">Nothing</span>`}</td>
+          <td>${adm ? `<button class="linkbtn" data-resneeds="${esc(v.service_id)}">Change</button>` : ""}</td></tr>`).join("")}</tbody></table></details>` : ""}</div>`;
+  }
+  function resWire() {
+    const R = data.res; if (!R) return;
+    const go = async (args, msg) => { const b = $("fGo"); if (b) b.disabled = true;
+      try { data.res = await api("desk_resources", args); closeSheet(); toast(msg); drawTreatments(); }
+      catch (e) { if (b) b.disabled = false; if (!["locked", "device"].includes(e.message)) showErr(e.message); } };
+    const edit = (r, kind) => openSheet(`<h3>${r ? `Edit ${esc(r.name)}` : kind === "machine" ? "Add a machine" : "Add a room"}</h3>
+      <label>Name<input id="rsName" maxlength="60" value="${esc(r ? r.name : "")}" placeholder="${kind === "machine" ? "e.g. Diode laser" : "e.g. Room 2"}"></label>
+      ${r ? `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rsAct" ${r.active ? "checked" : ""} style="width:auto"> In use</label><p class="sub">Not in use: it is left out when booking and on the room calendar.</p>` : ""}
+      <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`,
+      () => go({ save: { id: r ? r.id : "", name: $("rsName").value, kind: r ? r.kind : kind, active: r ? $("rsAct").checked : true } }, "Saved."));
+    document.querySelectorAll("[data-resadd]").forEach((b) => b.onclick = () => edit(null, b.dataset.resadd));
+    document.querySelectorAll("[data-resed]").forEach((b) => b.onclick = () => edit(R.resources.find((r) => r.id === b.dataset.resed)));
+    document.querySelectorAll("[data-resneeds]").forEach((b) => b.onclick = () => { const v = R.services.find((x) => x.service_id === b.dataset.resneeds);
+      const ms = R.resources.filter((r) => r.kind === "machine" && r.active);
+      openSheet(`<h3>What does ${esc(v.name)} need?</h3>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rnRoom" ${v.room ? "checked" : ""} style="width:auto"> A room (any free room)</label>
+        ${ms.length ? `<p class="sub" style="margin:10px 0 4px">Machines</p>${ms.map((m) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-rnm="${esc(m.id)}" ${v.machines.includes(m.id) ? "checked" : ""} style="width:auto"> ${esc(m.name)}</label>`).join("")}` : `<p class="sub">No machines added yet.</p>`}
+        <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Save</button></div>`,
+        () => go({ needs: { service_id: v.service_id, room: $("rnRoom").checked, machines: [...document.querySelectorAll("[data-rnm]:checked")].map((c) => c.dataset.rnm) } }, "Saved. New bookings will check these.")); });
+  }
   function drawTreatments() {
     const T = data.trAdmin.treatments;
     $("main").innerHTML = `<div class="page-head"><h2>Treatments</h2><p>When patients get a "time for your next session" reminder, the aftercare advice they get on WhatsApp after a visit, and the procedure checklist doctors follow.
@@ -2024,6 +2131,7 @@
         <p style="margin:0 0 10px;color:var(--muted)">Patients who tap "Very happy" after a visit are sent this link. In Google Business Profile, choose "Ask for reviews" and copy the link.</p>
         <div style="display:flex;gap:10px;flex-wrap:wrap"><input type="url" id="trUrl" class="field" style="flex:1;min-width:240px" placeholder="https://g.page/r/…/review" value="${esc(data.trAdmin.review_url || "")}">
           <button class="btn" id="trUrlSave">Save link</button></div></div>
+      ${resCard()}
       <div class="cards">${T.map((t) => { const st = AFS[t.aftercare_status] || AFS.none;
         return `<div class="card trcard" data-sv="${esc(t.service_id)}"><div class="top"><strong>${esc(t.name)}</strong><span class="tag ${st[1]}">${esc(st[0])}</span>
             ${t.updated_by ? `<span class="when">Last changed by ${esc(t.updated_by)}, ${esc(t.updated_at)}</span>` : ""}</div>
@@ -2049,6 +2157,7 @@
         <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Approve</button></div>`,
         async () => { closeSheet(); await save(b, { ...fields(c), aftercare_status: "approved" }, "Aftercare approved."); }); });
     document.querySelectorAll("[data-trdraft]").forEach((b) => b.onclick = () => save(b, { aftercare_status: "draft" }, "Aftercare won't be sent until it's approved again."));
+    resWire();
     $("trUrlSave").onclick = async () => { const b = $("trUrlSave"); b.disabled = true;
       try { const r = await api("desk_review_link_set", { url: $("trUrl").value }); data.trAdmin.review_url = r.url; toast(r.url ? "Review link saved." : "Review link removed."); }
       catch (e) { if (!["locked", "device"].includes(e.message)) toast(e.message); } b.disabled = false; };
@@ -2197,6 +2306,9 @@
         ${Number(D.petty_cash_spent) ? `<p class="sub" style="margin:10px 0 0">Petty cash spent this day: ${rs2(D.petty_cash_spent)} (from the petty cash box, not the bills drawer).</p>` : ""}</div>
       <div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 8px">Payments</h3>${D.payments.length ? `<table><thead><tr><th>Time</th><th>Bill</th><th>Patient</th><th>Method</th><th style="text-align:right">Amount</th></tr></thead><tbody>
         ${D.payments.map((x) => `<tr><td>${esc(x.time)}</td><td>${esc(x.bill)}</td><td>${esc(x.patient)}</td><td>${esc(x.method)}${x.reference ? `<div class="sub">${esc(x.reference)}</div>` : ""}</td><td style="text-align:right">${rs2(x.amount)}</td></tr>`).join("")}</tbody></table>` : `<p class="sub" style="margin:0">None.</p>`}</div>
+      ${(D.advances || []).length ? `<div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 8px">Advances</h3><table><thead><tr><th>Time</th><th>Patient</th><th>What</th><th>Receipt or bill</th><th>Method</th><th style="text-align:right">Amount</th></tr></thead><tbody>
+        ${D.advances.map((x) => `<tr><td>${esc(x.time)}</td><td>${esc(x.patient)}</td><td>${esc({ deposit: "Advance taken", used: "Used on a bill", refund: "Advance given back" }[x.kind] || x.kind)}</td><td>${esc(x.receipt || x.bill || "")}</td><td>${esc(x.kind === "used" ? "–" : x.method || "")}</td><td style="text-align:right">${rs2(x.amount)}</td></tr>`).join("")}</tbody></table>
+        <p class="sub" style="margin:8px 0 0">Advances taken and given back are included in the money above. Advance used on a bill isn't new money, so it isn't counted again.</p></div>` : ""}
       <div class="card"><h3 style="margin:0 0 8px">Refunds</h3>${D.refunds.length ? `<table><thead><tr><th>Credit note</th><th>Bill</th><th>Patient</th><th>Method</th><th>Why</th><th style="text-align:right">Amount</th></tr></thead><tbody>
         ${D.refunds.map((x) => `<tr><td>${esc(x.number)}</td><td>${esc(x.bill)}</td><td>${esc(x.patient)}</td><td>${esc(x.method)}</td><td>${esc(x.reason)}${x.by ? `<div class="sub">by ${esc(x.by)}</div>` : ""}</td><td style="text-align:right">${rs2(x.amount)}</td></tr>`).join("")}</tbody></table>` : `<p class="sub" style="margin:0">None.</p>`}</div>`;
     document.querySelectorAll("[data-dday]").forEach((b) => b.onclick = () => { deDay = b.dataset.dday; loadDayEnd().catch((e) => toast(e.message)); });
@@ -2429,10 +2541,10 @@
       ["patients_gender", "Patients by gender"], ["patients_age", "Patients by age"], ["patients_language", "Patients by language"], ["feedback", "Patient feedback"]]],
     ["Money", [["revenue_by_treatment", "Revenue by treatment (with the period before)"], ["revenue_by_method", "Money received by payment method"],
       ["daily_collections", "Money received each day"], ["gst_summary", "GST summary (for GST returns)"], ["credit_notes", "Credit notes and refunds"],
-      ["discounts", "Discounts given"], ["dues", "Bills still due"], ["packages", "Packages sold"], ["quotes", "Quotes sent and accepted"], ["petty_cash", "Petty cash by category"]]],
+      ["discounts", "Discounts given"], ["sales_by_person", "Sales by salesperson"], ["advances", "Advances"], ["dues", "Bills still due"], ["packages", "Packages sold"], ["quotes", "Quotes sent and accepted"], ["petty_cash", "Petty cash by category"]]],
     ["Doctors and team", [["revenue_by_doctor", "Treatment value by doctor"], ["targets", "Doctor targets by month"], ["doctor_workload", "Doctor workload"],
       ["follow_up_tasks", "Follow-ups by person"], ["alerts", "Alerts raised"]]],
-    ["Stock and pharmacy", [["stock", "Stock in and out"], ["supplies_issued", "Supplies issued to staff"], ["pharmacy_sales", "Pharmacy sales by product"],
+    ["Stock and pharmacy", [["stock", "Stock in and out"], ["room_use", "Rooms and machines in use"], ["supplies_issued", "Supplies issued to staff"], ["pharmacy_sales", "Pharmacy sales by product"],
       ["purchases_by_vendor", "Purchase orders by vendor"]]]];
   const REPORTS = REPORT_GROUPS.flatMap(([, list]) => list);
   const rl = { report: "appointments_by_day", data: null };
@@ -2479,7 +2591,7 @@
   }
   function closeSheet() { stopCam(); $("sheet").hidden = true; $("sheetBox").innerHTML = ""; }
   function showErr(m) { if ($("fErr")) { $("fErr").textContent = m; $("fErr").hidden = false; } }
-  async function submit(action, args, msg) {
+  async function submit(action, args, msg, st) {
     const go = $("fGo"); if (go) go.disabled = true;
     try { const r = await api(action, args); closeSheet(); toast(typeof msg === "function" ? msg(r) : msg); await refresh(true);
       if (tab === "doctors") { data.doctors = await api("desk_doctors"); drawDoctors(); }
@@ -2494,7 +2606,12 @@
       if (tab === "tasks") await loadTasks(true);
       if (tab === "attendance") await loadAtt();
       if (tab === "quotes" && !qEdit) { data.quotes = await api("desk_quotes"); drawQuotes(); } }
-    catch (e) { if (!["locked", "device"].includes(e.message)) showErr(e.message); if (go) go.disabled = false; }
+    catch (e) { if (go) go.disabled = false;
+      if (st && e.code === "RESOURCE_BUSY" && !st.anyway) {
+        showErr(e.message.replace(/\.?$/, ". You can still book it; it will show as double-booked."));
+        const b = document.createElement("button"); b.type = "button"; b.className = "btn quiet small"; b.style.marginLeft = "8px"; b.textContent = "Book anyway";
+        b.onclick = () => { st.anyway = true; $("fGo").click(); }; $("fErr").appendChild(b); return; }
+      if (!["locked", "device"].includes(e.message)) showErr(e.message); }
   }
   $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) closeSheet(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("sheet").hidden) closeSheet(); });

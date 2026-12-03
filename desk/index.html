@@ -410,7 +410,7 @@
     document.querySelectorAll("[data-k]").forEach((b) => b.onclick = () => key(b.dataset.k));
     $("notMe").onclick = () => { L.chosen = null; L.confirm = null; drawLock(); };
   }
-  // System admin: email and password (Receptiq support). Not listed with the clinic's staff.
+  // System admin: email and password (Receptic support). Not listed with the clinic's staff.
   function drawSys() {
     const L = lockState, setup = L.mode === "syssetup";
     $("lockBox").innerHTML = `<h2>${setup ? "Set up the system admin" : "System admin"}</h2>
@@ -2358,7 +2358,7 @@
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px">${K.fields.map(([k, l, req]) => `<label style="margin:0">${esc(l)}${req ? " *" : ""}
           <select data-imf="${k}"><option value="">Not in the file</option>${imp.headers.map((h, i) => `<option value="${i}" ${imp.map[k] === i ? "selected" : ""}>${esc(h || `Column ${i + 1}`)}${imp.rows[0] && String(imp.rows[0][i] ?? "").trim() ? ` (e.g. ${esc(impValue(k, imp.rows[0][i]).slice(0, 24))})` : ""}</option>`).join("")}</select></label>`).join("")}</div>
         ${["patients", "appointments"].includes(imp.kind) ? `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:14px"><input type="checkbox" id="imMsgs" ${imp.msgs ? "checked" : ""} style="width:auto;margin-top:3px">
-          <span>These patients have agreed to get WhatsApp messages and calls from the clinic<span class="sub" style="display:block">Tick only if your old records show they agreed. If not ticked, new patients from this file get no reminders or messages until they agree (at the kiosk, on WhatsApp or at the desk). Patients already in Receptiq keep their current choice.</span></span></label>` : ""}
+          <span>These patients have agreed to get WhatsApp messages and calls from the clinic<span class="sub" style="display:block">Tick only if your old records show they agreed. If not ticked, new patients from this file get no reminders or messages until they agree (at the kiosk, on WhatsApp or at the desk). Patients already in Receptic keep their current choice.</span></span></label>` : ""}
         ${missing.length ? `<p class="sub" style="color:var(--alert);margin:10px 0 0">Choose a column for: ${esc(missing.join(", "))}.</p>` : ""}
         <div class="acts" style="justify-content:flex-start;margin-top:12px"><button class="btn" id="imCheck" ${missing.length || imp.busy || imp.rows.length > 5000 ? "disabled" : ""}>Check ${imp.rows.length} row${imp.rows.length === 1 ? "" : "s"}</button><span class="sub" id="imProg"></span></div></div>` : ""}
       ${C && !D ? `<div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 4px">4. Check the result</h3><p class="sub" style="margin:0">Nothing has been saved yet. This is what will happen:</p>${counts(C.counts)}${problemTable(C)}
@@ -2386,7 +2386,7 @@
       imp.busy = false; drawImport(); };
     if ($("imCheck")) $("imCheck").onclick = () => run(true);
     if ($("imGo")) $("imGo").onclick = () => { const n = imp.check.counts.new + imp.check.counts.updated;
-      openSheet(`<h3>Import ${n} row${n === 1 ? "" : "s"}?</h3><p>${esc(K.label)} from ${esc(imp.file)} will be added to Receptiq.${imp.kind === "advances" ? " Balances show as opening balances and aren't counted as money received today." : ""}${imp.kind === "appointments" ? " Patients get the usual reminders only if they've agreed to messages." : ""}</p>
+      openSheet(`<h3>Import ${n} row${n === 1 ? "" : "s"}?</h3><p>${esc(K.label)} from ${esc(imp.file)} will be added to Receptic.${imp.kind === "advances" ? " Balances show as opening balances and aren't counted as money received today." : ""}${imp.kind === "appointments" ? " Patients get the usual reminders only if they've agreed to messages." : ""}</p>
         <div class="err" id="fErr" hidden></div><div class="acts"><button class="btn quiet" data-close>Cancel</button><button class="btn" id="fGo">Import</button></div>`, () => { closeSheet(); run(false); }); };
     if ($("imAgain")) $("imAgain").onclick = () => { Object.assign(imp, { file: null, headers: [], rows: [], map: {}, check: null, done: null }); drawImport(); };
     if ($("imBadXls")) $("imBadXls").onclick = () => { const res = imp.done || imp.check, F = IMP_KINDS[imp.kind].fields;
@@ -2399,7 +2399,7 @@
         packages: { "Mobile number": "98XXXXXXXX", "Treatment": "HydraFacial", "Sessions left": 3, "Total sessions": 6, "Valid until": "31/03/2027", "Amount paid": 15000, "Notes": "" },
         advances: { "Mobile number": "98XXXXXXXX", "Balance": 5000, "Notes": "" } }[imp.kind];
       const url = URL.createObjectURL(new Blob([xlsxFile([{ name: K.label.slice(0, 31), rows: [eg] }])], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-      const a = document.createElement("a"); a.href = url; a.download = `Receptiq import - ${K.label}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
+      const a = document.createElement("a"); a.href = url; a.download = `Receptic import - ${K.label}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
   }
   function drawPatientList() {
     $("main").innerHTML = `<div class="page-head"><h2>Patient list</h2>

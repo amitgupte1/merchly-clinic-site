@@ -210,6 +210,13 @@
   .person { background: rgba(255,255,255,.08); color: #fff; border: 2px solid rgba(255,255,255,.2); border-radius: 12px; padding: 12px; font-size: 18px; font-weight: 600; }
   .person .sub { display: block; font-size: 14px; font-weight: 400; color: #CFE3DF; }
   .person[disabled] { opacity: .45; }
+  .sysform { text-align: left; display: grid; gap: 12px; margin-top: 6px; }
+  .sysform label { color: #CFE3DF; font-size: 15px; display: grid; gap: 6px; margin: 0; }
+  .sysform input { font: inherit; font-size: 17px; padding: 12px 14px; border-radius: 10px; border: 2px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; }
+  .sysform input:focus { outline: 3px solid #fff; outline-offset: 1px; }
+  .sysform .go { background: #fff; color: var(--malachite); border: 0; border-radius: 12px; min-height: 52px; font: inherit; font-size: 18px; font-weight: 700; margin-top: 4px; }
+  .sysform .go[disabled] { opacity: .6; }
+  .syslink { margin-top: 26px; background: none; border: 0; color: #CFE3DF; font: inherit; font-size: 13px; text-decoration: underline; opacity: .75; }
   .clockbtn { margin-top: 18px; background: #fff; color: var(--malachite); border: 0; border-radius: 12px; min-height: 52px; padding: 0 22px; font: inherit; font-size: 18px; font-weight: 700; }
   .person .st { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 600; border-radius: 999px; padding: 0 8px; background: rgba(255,255,255,.15); }
   .person .st.in { background: #D9F2E6; color: #11593A; }
@@ -327,6 +334,8 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get("setup")) { try { localStorage.setItem("clinic_desk_key", h.get("setup")); } catch (_) {} history.replaceState(null, "", location.pathname); }
+  // One-time link that sets up the system admin's email and password.
+  let SYSSETUP = h.get("syssetup") || null; if (SYSSETUP) history.replaceState(null, "", location.pathname);
   let KEY = null; try { KEY = localStorage.getItem("clinic_desk_key"); } catch (_) {}
   let SESSION = null; try { SESSION = sessionStorage.getItem("clinic_desk_session"); } catch (_) {}
   let me = null, tab = "today", data = {}, lastActive = Date.now(), poll = null, lastEmergencies = 0, busy = false;
@@ -361,12 +370,13 @@
     $("lock").hidden = false; $("head").hidden = true; $("main").hidden = true; closeSheet();
     clearInterval(poll); poll = null;
     if (reason === "device" || !KEY) {
-      $("lockBox").innerHTML = `<h2>This computer isn't set up</h2><p>Open the dashboard once with the setup link from the clinic admin.</p>`;
+      $("lockBox").innerHTML = SYSSETUP ? `<h2>Open this link on a desk computer</h2><p>The system admin setup link only works on a computer that's already set up for the front desk. Open the desk there first, then open this link again.</p>`
+        : `<h2>This computer isn't set up</h2><p>Open the dashboard once with the setup link from the clinic admin.</p>`;
       return;
     }
     try {
       const r = await api("desk_staff");
-      lockState = { staff: r.staff, chosen: null, pin: "", confirm: null, setup: r.needs_setup, error: "", clinic: r.clinic, mode: null };
+      lockState = { staff: r.staff, chosen: null, pin: "", confirm: null, setup: r.needs_setup, error: "", clinic: r.clinic, mode: SYSSETUP ? "syssetup" : null };
       $("clinic").textContent = r.clinic; document.title = `Front desk · ${r.clinic}`;
       drawLock();
     } catch (e) { if (e.message !== "device") $("lockBox").innerHTML = `<h2>Can't reach the clinic system</h2><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Try again</button>`; }
@@ -374,6 +384,7 @@
   function drawLock() {
     const L = lockState;
     if (L.mode === "clock") return drawClock();
+    if (L.mode === "sys" || L.mode === "syssetup") return drawSys();
     if (!L.chosen) {
       $("lockBox").innerHTML = `<h2>${esc(L.clinic || "Front desk")}</h2>
         <p>${L.setup ? "First-time setup. The admin chooses a PIN first, then sets PINs for everyone else." : "Who's at the desk?"}</p>
@@ -381,7 +392,8 @@
           const off = L.setup ? s.role !== "admin" : !s.has_pin;
           return `<button class="person" data-staff="${esc(s.staff_id)}" ${off ? "disabled" : ""}>${esc(s.name)}
             <span class="sub">${s.role === "admin" ? "Admin" : "Front desk"}${!s.has_pin && !L.setup ? " · Ask the admin to set a PIN" : ""}</span></button>`;
-        }).join("")}</div>${L.setup ? "" : `<button class="clockbtn" id="toClock">Clock in or out</button>`}`;
+        }).join("")}</div>${L.setup ? "" : `<button class="clockbtn" id="toClock">Clock in or out</button>`}<div><button class="syslink" id="toSys">System admin</button></div>`;
+      $("toSys").onclick = () => { L.mode = "sys"; L.error = ""; drawLock(); };
       document.querySelectorAll("[data-staff]").forEach((b) => b.onclick = () => { L.chosen = L.staff.find((s) => s.staff_id === b.dataset.staff); L.pin = ""; L.error = ""; drawLock(); });
       if ($("toClock")) $("toClock").onclick = openClock;
       return;
@@ -397,6 +409,37 @@
       <button class="linkbtn" id="notMe">Not ${esc(L.chosen.name.split(" ")[0])}? Go back</button>`;
     document.querySelectorAll("[data-k]").forEach((b) => b.onclick = () => key(b.dataset.k));
     $("notMe").onclick = () => { L.chosen = null; L.confirm = null; drawLock(); };
+  }
+  // System admin: email and password (Receptiq support). Not listed with the clinic's staff.
+  function drawSys() {
+    const L = lockState, setup = L.mode === "syssetup";
+    $("lockBox").innerHTML = `<h2>${setup ? "Set up the system admin" : "System admin"}</h2>
+      <p>${setup ? "Choose the email and password you'll use to sign in. Only you should know the password." : "Sign in with your email and password."}</p>
+      <form class="sysform" id="sysForm" autocomplete="on">
+        ${setup ? `<label>Your name<input id="sysName" autocomplete="name" maxlength="80" value="System admin"></label>` : ""}
+        <label>Email<input id="sysEmail" type="email" autocomplete="${setup ? "email" : "username"}" required></label>
+        <label>Password<input id="sysPw" type="password" autocomplete="${setup ? "new-password" : "current-password"}" required minlength="${setup ? 10 : 1}"></label>
+        ${setup ? `<label>Password again<input id="sysPw2" type="password" autocomplete="new-password" required></label>
+          <span style="color:#CFE3DF;font-size:14px">At least 10 characters, with letters and numbers.</span>` : ""}
+        ${L.error ? `<div class="err" role="alert">${esc(L.error)}</div>` : ""}
+        <button class="go" id="sysGo">${setup ? "Save" : "Sign in"}</button></form>
+      <button class="linkbtn" id="sysBack" style="margin-top:14px">Go back</button>`;
+    const V = L.sysVals || {}; if (V.email) $("sysEmail").value = V.email; if (setup && V.name) $("sysName").value = V.name;
+    (V.email ? $("sysPw") : $("sysEmail")).focus();
+    $("sysBack").onclick = () => { L.mode = null; L.error = ""; SYSSETUP = null; drawLock(); };
+    $("sysForm").onsubmit = async (e) => { e.preventDefault(); if (busy) return;
+      const email = $("sysEmail").value.trim(), pw = $("sysPw").value; L.sysVals = { email, name: setup ? $("sysName").value : "" };
+      if (setup && pw !== $("sysPw2").value) { L.error = "The two passwords don't match."; return drawSys(); }
+      busy = true; $("sysGo").disabled = true;
+      try {
+        if (setup) { await api("desk_sys_setup", { token: SYSSETUP, name: $("sysName").value, email, password: pw });
+          SYSSETUP = null; L.mode = "sys"; L.error = ""; drawSys(); toast("Saved. Sign in with your email and password."); return; }
+        const r = await api("desk_sys_login", { email, password: pw });
+        SESSION = r.session; try { sessionStorage.setItem("clinic_desk_session", SESSION); } catch (_) {}
+        me = r; data.who = null; chime.unlocked = true; L.mode = null; L.sysVals = null; unlock();
+      } catch (err) { if (err.message !== "locked") { L.error = err.message; drawSys(); } }
+      finally { busy = false; if ($("sysGo")) $("sysGo").disabled = false; }
+    };
   }
   async function key(k) {
     const L = lockState; if (!L.chosen || busy) return;
@@ -532,7 +575,7 @@
         return;
       }
       const t = await api("desk_today"); data.today = t;
-      $("me").textContent = t.me.name; $("staffTab").hidden = t.me.role !== "admin"; $("attTab").hidden = t.me.role !== "admin"; $("plTab").hidden = t.me.role !== "admin"; $("trTab").hidden = t.me.role !== "admin"; $("rpTab").hidden = t.me.role !== "admin"; $("imTab").hidden = t.me.role !== "admin";
+      $("me").textContent = t.me.name; $("staffTab").hidden = t.me.role !== "admin"; $("attTab").hidden = t.me.role !== "admin"; $("plTab").hidden = t.me.role !== "admin"; $("trTab").hidden = t.me.role !== "admin"; $("rpTab").hidden = t.me.role !== "admin"; $("imTab").hidden = !t.me.sys;
       $("cAlerts").hidden = !t.alerts_open; $("cAlerts").textContent = t.alerts_open; $("cAlerts").classList.toggle("hot", t.alerts_emergency > 0);
       $("cMove").hidden = !t.to_move; $("cMove").textContent = t.to_move;
       $("cQuote").hidden = !t.quotes_accepted; $("cQuote").textContent = t.quotes_accepted; $("cQuote").classList.toggle("hot", t.quotes_accepted > 0);
@@ -548,7 +591,7 @@
       if (tab === "doctors" && !quiet) { data.doctors = await api("desk_doctors"); drawDoctors(); }
       if (tab === "staff" && !quiet) { data.staff = await api("desk_staff_admin"); drawStaff(); }
       if (tab === "patients" && !quiet) drawPatientList();
-      if (tab === "import" && !quiet) drawImport();
+      if (tab === "import" && !quiet) { if (t.me.sys) drawImport(); else { tab = "today"; setTab(); drawToday(); } }
       if (tab === "packages" && !quiet) { data.packages = await api("desk_packages"); drawPackages(); }
       if (tab === "waitlist" && !quiet) { data.waitlist = await api("desk_waitlist"); drawWaitlist(); }
       if (tab === "calls") { data.calls = await api("desk_call_list", { show: callsShow }); drawCalls(); }
